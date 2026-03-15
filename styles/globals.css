@@ -1,0 +1,586 @@
+@import "tailwindcss";
+
+/* ================================================================
+   FLOATCHAT — ARGO Ocean Data Dashboard
+   Design System v3 · Clean Scientific Light
+   ================================================================ */
+
+/* ----------------------------------------------------------------
+   1. DESIGN TOKENS
+   ---------------------------------------------------------------- */
+:root {
+  /* Backgrounds */
+  --bg-app:        #E8EEF4;
+  --bg-surface:    #F2F6FA;
+  --bg-sidebar:    #0F1923;
+  --bg-header:     #EDF1F6;
+  --bg-row-alt:    #EAF0F6;
+  --bg-input:      #E4ECF4;
+
+  /* Legacy aliases — keep old var() references from breaking */
+  --bg-void:       #E8EEF4;
+  --bg-deep:       #EDF1F6;
+  --bg-panel:      #F2F6FA;
+
+  /* Borders */
+  --border-ui:     #CDD7E2;
+  --border-focus:  #0B7EC8;
+
+  /* Text */
+  --text-primary:  #0F1923;
+  --text-body:     #374151;
+  --text-muted:    #5A7085;
+  --text-dim:      #8FA3B4;
+
+  /* Sidebar text (on dark bg) */
+  --text-sidebar:        #C8D6E8;
+  --text-sidebar-muted:  #4A6D8C;
+
+  /* Accents */
+  --accent-ocean:  #0B7EC8;
+  --accent-teal:   #0D9E7E;
+  --accent-coral:  #DC4A2F;
+  --accent-amber:  #D97706;
+  --accent-depth:  #5B5FD6;
+
+  /* Legacy accent aliases */
+  --accent-bio:    #0D9E7E;
+  --accent-glow:   #0D9E7E;
+  --accent-alert:  #DC4A2F;
+  --accent-warn:   #D97706;
+  --accent-data:   #0B7EC8;
+  --accent-sal:    #5B5FD6;
+
+  /* Sidebar active */
+  --sidebar-active-bg:     rgba(11,126,200,0.15);
+  --sidebar-active-border: #0B7EC8;
+  --sidebar-hover-bg:      rgba(255,255,255,0.05);
+
+  /* Legacy border aliases */
+  --border-subtle: rgba(205,215,226,0.80);
+  --border-mid:    #CDD7E2;
+  --border-bright: #B8C6D4;
+  --border-data:   rgba(11,126,200,0.25);
+  --border-alert:  rgba(220,74,47,0.30);
+
+  /* Fonts */
+  --font-display: 'Orbitron', 'system-ui', sans-serif;
+  --font-body:    'DM Sans', 'system-ui', sans-serif;
+  --font-mono:    'JetBrains Mono', 'Courier New', monospace;
+}
+
+/* ----------------------------------------------------------------
+   2. TAILWIND v4 THEME BRIDGE
+   ---------------------------------------------------------------- */
+@theme inline {
+  --color-void:    var(--bg-app);
+  --color-deep:    var(--bg-app);
+  --color-panel:   var(--bg-surface);
+  --color-surface: var(--bg-surface);
+  --color-bio:     var(--accent-teal);
+  --color-glow:    var(--accent-teal);
+  --color-alert:   var(--accent-coral);
+  --color-warn:    var(--accent-amber);
+  --color-data:    var(--accent-ocean);
+  --color-primary: var(--text-primary);
+  --color-muted:   var(--text-muted);
+  --color-dim:     var(--text-dim);
+
+  --font-display:  var(--font-display);
+  --font-sans:     var(--font-body);
+  --font-mono:     var(--font-mono);
+}
+
+/* ----------------------------------------------------------------
+   3. BASE RESET
+   ---------------------------------------------------------------- */
+*, *::before, *::after {
+  box-sizing: border-box;
+}
+
+html {
+  height: 100%;
+  scroll-behavior: smooth;
+}
+
+body {
+  margin: 0;
+  min-height: 100%;
+  font-family: var(--font-body);
+  color: var(--text-body);
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+  overflow-x: hidden;
+  background-color: var(--bg-app);
+}
+
+/* ----------------------------------------------------------------
+   4. SCROLLBARS
+   ---------------------------------------------------------------- */
+::-webkit-scrollbar               { width: 5px; height: 5px; }
+::-webkit-scrollbar-track         { background: #E4ECF4; }
+::-webkit-scrollbar-thumb         { background: #B8C6D4; border-radius: 3px; }
+::-webkit-scrollbar-thumb:hover   { background: var(--accent-ocean); }
+
+/* ----------------------------------------------------------------
+   5. SELECTION
+   ---------------------------------------------------------------- */
+::selection {
+  background: rgba(11,126,200,0.15);
+  color: var(--accent-ocean);
+}
+
+/* ================================================================
+   UTILITY CLASSES
+   ================================================================ */
+
+/* ----------------------------------------------------------------
+   6. SCANLINE — kept as no-op so existing classNames don't break
+   ---------------------------------------------------------------- */
+.scanline {
+  position: relative;
+}
+/* No ::after CRT overlay on light theme */
+
+/* ----------------------------------------------------------------
+   7. SHADOW UTILITIES  (replaces glow-* on dark theme)
+   ---------------------------------------------------------------- */
+.glow-teal        { box-shadow: 0 1px 4px rgba(0,0,0,0.08); }
+.glow-teal-strong { box-shadow: 0 2px 8px rgba(0,0,0,0.12); }
+.glow-alert       { box-shadow: 0 1px 4px rgba(220,74,47,0.15); }
+.glow-alert-strong{ box-shadow: 0 2px 8px rgba(220,74,47,0.20); }
+.glow-data        { box-shadow: 0 1px 4px rgba(11,126,200,0.15); }
+.glow-warn        { box-shadow: 0 1px 4px rgba(217,119,6,0.15); }
+
+/* Text — no glow on light theme, fallback to accent color */
+.text-glow-bio    { color: var(--accent-teal); }
+.text-glow-teal   { color: var(--accent-teal); }
+.text-glow-data   { color: var(--accent-ocean); }
+.text-glow-alert  { color: var(--accent-coral); }
+.text-glow-warn   { color: var(--accent-amber); }
+
+/* ----------------------------------------------------------------
+   8. CORNER BRACKETS — retained but visually minimal
+   ---------------------------------------------------------------- */
+.corner-bracket { position: relative; }
+
+.corner-bracket::before,
+.corner-bracket::after {
+  content: '';
+  position: absolute;
+  width: 8px;
+  height: 8px;
+  border-color: var(--border-ui);
+  border-style: solid;
+  border-width: 0;
+  opacity: 0.6;
+  pointer-events: none;
+}
+.corner-bracket::before { top: 0; left: 0; border-top-width: 1px; border-left-width: 1px; }
+.corner-bracket::after  { bottom: 0; right: 0; border-bottom-width: 1px; border-right-width: 1px; }
+
+.corner-bracket-full    { position: relative; }
+.corner-bracket-full::before,
+.corner-bracket-full::after {
+  content: '';
+  position: absolute;
+  width: 8px; height: 8px;
+  border-color: var(--border-ui);
+  border-style: solid;
+  border-width: 0;
+  opacity: 0.6;
+  pointer-events: none;
+}
+.corner-bracket-full::before { top: 0; left: 0; border-top-width: 1px; border-left-width: 1px; }
+.corner-bracket-full::after  { bottom: 0; right: 0; border-bottom-width: 1px; border-right-width: 1px; }
+
+.corner-bracket-teal::before,
+.corner-bracket-teal::after  { border-color: var(--accent-ocean); opacity: 0.4; }
+.corner-bracket-alert::before,
+.corner-bracket-alert::after { border-color: var(--accent-coral); opacity: 0.4; }
+.corner-bracket-data::before,
+.corner-bracket-data::after  { border-color: var(--accent-ocean); opacity: 0.4; }
+
+/* ----------------------------------------------------------------
+   9. PANEL / CARD COMPONENTS
+   ---------------------------------------------------------------- */
+.panel {
+  background:  var(--bg-surface);
+  border:      1px solid var(--border-ui);
+  box-shadow:  0 1px 4px rgba(0,0,0,0.06);
+}
+
+.panel-bright {
+  background:  var(--bg-surface);
+  border:      1px solid var(--border-ui);
+  box-shadow:  0 2px 8px rgba(0,0,0,0.08);
+}
+
+.panel-data {
+  background:  var(--bg-surface);
+  border:      1px solid rgba(11,126,200,0.20);
+  box-shadow:  0 1px 4px rgba(11,126,200,0.06);
+}
+
+/* Legacy aliases */
+.glass-panel        { background: var(--bg-surface); border: 1px solid var(--border-ui); box-shadow: 0 1px 4px rgba(0,0,0,0.06); }
+.glass-panel-bright { background: var(--bg-surface); border: 1px solid var(--border-ui); box-shadow: 0 2px 8px rgba(0,0,0,0.08); }
+
+/* ----------------------------------------------------------------
+   10. TYPOGRAPHY UTILITIES
+   ---------------------------------------------------------------- */
+.font-display { font-family: var(--font-display); }
+.font-body    { font-family: var(--font-body); }
+.font-mono    { font-family: var(--font-mono); }
+.font-readout {
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+  letter-spacing: 0.06em;
+}
+.label-caps {
+  font-family:    var(--font-mono);
+  font-size:      9px;
+  font-weight:    500;
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+  color:          var(--text-dim);
+}
+
+/* ----------------------------------------------------------------
+   11. STATUS DOTS
+   ---------------------------------------------------------------- */
+.status-dot {
+  display:      inline-block;
+  width:        7px;
+  height:       7px;
+  border-radius: 50%;
+  flex-shrink:  0;
+}
+.status-dot.active  { background: var(--accent-teal); }
+.status-dot.warning { background: var(--accent-amber); }
+.status-dot.error   { background: var(--accent-coral); }
+.status-dot.idle    { background: var(--text-dim); }
+.status-dot.data    { background: var(--accent-ocean); }
+
+/* ----------------------------------------------------------------
+   12. DIVIDER (replaces animated ticker-line)
+   ---------------------------------------------------------------- */
+.ticker-line {
+  height:     1px;
+  background: var(--border-ui);
+}
+
+/* ----------------------------------------------------------------
+   13. KEYFRAME ANIMATIONS  (kept, reduced to functional only)
+   ---------------------------------------------------------------- */
+@keyframes pulse-glow {
+  0%, 100% { opacity: 1; }
+  50%       { opacity: 0.45; }
+}
+@keyframes sonar-ping {
+  0%   { transform: scale(0.8); opacity: 0.7; }
+  100% { transform: scale(2.8); opacity: 0; }
+}
+@keyframes float-bob {
+  0%, 100% { transform: translateY(0px); }
+  50%       { transform: translateY(-5px); }
+}
+@keyframes slide-in-up {
+  from { transform: translateY(8px); opacity: 0; }
+  to   { transform: translateY(0);   opacity: 1; }
+}
+@keyframes blink-cursor {
+  0%, 100% { opacity: 1; }
+  50%       { opacity: 0; }
+}
+@keyframes overlayFadeIn {
+  from { opacity: 0; }
+  to   { opacity: 1; }
+}
+
+.animate-pulse-glow  { animation: pulse-glow  2s ease-in-out infinite; }
+.animate-sonar-ping  { animation: sonar-ping  2.4s ease-out infinite; }
+.animate-float-bob   { animation: float-bob   3.5s ease-in-out infinite; }
+.animate-slide-in-up { animation: slide-in-up 0.3s ease-out forwards; }
+.animate-blink       { animation: blink-cursor 1s step-end infinite; }
+
+/* ----------------------------------------------------------------
+   CHAT OVERLAY — input focus
+   ---------------------------------------------------------------- */
+.chat-input:focus {
+  outline:      none;
+  border-color: var(--border-focus) !important;
+  box-shadow:   0 0 0 3px rgba(11,126,200,0.12);
+}
+.chat-input::placeholder {
+  font-family:    var(--font-body);
+  font-size:      13px;
+  color:          var(--text-dim);
+}
+
+/* ----------------------------------------------------------------
+   14. RECHARTS OVERRIDES
+   ---------------------------------------------------------------- */
+.recharts-cartesian-grid-horizontal line,
+.recharts-cartesian-grid-vertical line {
+  stroke: #CDD7E2 !important;
+}
+.recharts-tooltip-cursor {
+  stroke: rgba(11,126,200,0.20) !important;
+}
+.recharts-default-tooltip {
+  background:    #F2F6FA !important;
+  border:        1px solid var(--border-ui) !important;
+  border-radius: 8px !important;
+  color:         var(--text-primary) !important;
+  font-family:   var(--font-mono) !important;
+  font-size:     11px !important;
+  box-shadow:    0 4px 16px rgba(0,0,0,0.10) !important;
+}
+.recharts-tooltip-label {
+  color:         var(--accent-ocean) !important;
+  margin-bottom: 4px !important;
+}
+
+/* ----------------------------------------------------------------
+   15. FLOAT MARKER ANIMATION  (Leaflet DivIcon)
+   ---------------------------------------------------------------- */
+@keyframes floatMarkerPing {
+  0%   { transform: scale(1);   opacity: 0.70; }
+  100% { transform: scale(2.4); opacity: 0;    }
+}
+
+/* ----------------------------------------------------------------
+   16. DATA TABLE COMPONENTS
+   ---------------------------------------------------------------- */
+.float-search::placeholder {
+  font-family: var(--font-body);
+  font-size:   13px;
+  color:       var(--text-dim);
+}
+.float-search:focus {
+  outline:      none;
+  border-color: var(--border-focus) !important;
+  box-shadow:   0 0 0 3px rgba(11,126,200,0.10);
+}
+
+/* Table rows */
+.data-row td {
+  transition:  background 100ms ease, border-color 100ms ease;
+  border-left: 2px solid transparent;
+}
+.data-row:hover td {
+  background: #E5EFF8 !important;
+}
+.data-row:hover td:first-child {
+  border-left-color: var(--accent-ocean) !important;
+}
+
+/* Sortable column header */
+.sort-th {
+  cursor:      pointer;
+  user-select: none;
+  transition:  color 120ms;
+}
+.sort-th:hover {
+  color: var(--text-primary) !important;
+}
+
+/* ----------------------------------------------------------------
+   17. RECHARTS BRUSH OVERRIDES
+   ---------------------------------------------------------------- */
+.recharts-brush { user-select: none; }
+
+.recharts-brush-slide {
+  fill:         rgba(11,126,200,0.06) !important;
+  stroke:       rgba(11,126,200,0.25) !important;
+  stroke-width: 1 !important;
+}
+.recharts-brush-traveller rect {
+  fill:         #F2F6FA             !important;
+  stroke:       var(--accent-ocean) !important;
+  stroke-width: 1.5                 !important;
+  rx:           3                   !important;
+}
+.recharts-brush-traveller line {
+  stroke: var(--accent-ocean) !important;
+}
+.recharts-brush text {
+  font-family:    var(--font-mono)  !important;
+  font-size:      9px               !important;
+  fill:           var(--text-dim)   !important;
+  letter-spacing: 0.06em            !important;
+}
+
+/* ----------------------------------------------------------------
+   18. UPLOAD PAGE COMPONENTS
+   ---------------------------------------------------------------- */
+@keyframes uploadRingExpand {
+  0%   { transform: translate(-50%,-50%) scale(0.25); opacity: 0.60; }
+  100% { transform: translate(-50%,-50%) scale(3.80); opacity: 0;    }
+}
+.upload-sonar-ring {
+  position:      absolute;
+  top:           50%;
+  left:          50%;
+  width:         150px;
+  height:        150px;
+  border:        1.5px solid var(--accent-ocean);
+  border-radius: 50%;
+  pointer-events: none;
+  animation:     uploadRingExpand 2.2s ease-out infinite;
+}
+
+@keyframes spin {
+  from { transform: rotate(0deg); }
+  to   { transform: rotate(360deg); }
+}
+.animate-spin { animation: spin 1.4s linear infinite; }
+
+/* ================================================================
+   19. PAGE-LOAD ANIMATIONS
+   ================================================================ */
+@keyframes load-header {
+  from { opacity: 0; transform: translateY(-8px); }
+  to   { opacity: 1; transform: translateY(0); }
+}
+@keyframes load-sidebar {
+  from { opacity: 0; transform: translateX(-10px); }
+  to   { opacity: 1; transform: translateX(0); }
+}
+@keyframes load-panel {
+  from { opacity: 0; transform: translateY(10px); }
+  to   { opacity: 1; transform: translateY(0); }
+}
+
+.animate-load-header  { animation: load-header  260ms ease-out 0ms   both; }
+.animate-load-sidebar { animation: load-sidebar 300ms ease-out 100ms both; }
+.animate-load-main    { animation: load-panel   340ms ease-out 200ms both; }
+
+.page-panels > *:nth-child(1) { animation: load-panel 340ms ease-out 200ms both; }
+.page-panels > *:nth-child(2) { animation: load-panel 340ms ease-out 250ms both; }
+.page-panels > *:nth-child(3) { animation: load-panel 340ms ease-out 300ms both; }
+.page-panels > *:nth-child(4) { animation: load-panel 340ms ease-out 350ms both; }
+.page-panels > *:nth-child(5) { animation: load-panel 340ms ease-out 400ms both; }
+.page-panels > *:nth-child(6) { animation: load-panel 340ms ease-out 450ms both; }
+.page-panels > *:nth-child(7) { animation: load-panel 340ms ease-out 500ms both; }
+
+/* ================================================================
+   20. ROUTE TRANSITIONS
+   ================================================================ */
+@keyframes route-exit {
+  from { opacity: 1; transform: scale(1);     }
+  to   { opacity: 0; transform: scale(0.994); }
+}
+@keyframes route-enter {
+  from { opacity: 0; transform: scale(0.986); }
+  to   { opacity: 1; transform: scale(1);     }
+}
+.route-exit  { animation: route-exit  150ms ease-out forwards; }
+.route-enter { animation: route-enter 200ms ease-out forwards; }
+
+/* ================================================================
+   21. MOBILE — bottom nav + responsive breakpoints
+   ================================================================ */
+.bottom-nav      { display: none; }
+.sidebar-desktop { display: flex; }
+
+@media (max-width: 767px) {
+  .sidebar-desktop { display: none !important; }
+
+  .bottom-nav {
+    display:         flex !important;
+    position:        fixed;
+    bottom:          0;
+    left:            0;
+    right:           0;
+    height:          60px;
+    background:      var(--bg-surface);
+    border-top:      1px solid var(--border-ui);
+    z-index:         50;
+    align-items:     center;
+    justify-content: space-around;
+    padding:         0 4px;
+    padding-bottom:  env(safe-area-inset-bottom, 0px);
+    box-shadow:      0 -1px 8px rgba(0,0,0,0.06);
+  }
+
+  .bottom-nav-item {
+    display:         flex;
+    flex-direction:  column;
+    align-items:     center;
+    gap:             3px;
+    padding:         6px 10px;
+    border-radius:   8px;
+    cursor:          pointer;
+    transition:      all 150ms;
+    background:      none;
+    border:          none;
+    text-decoration: none;
+    color:           var(--text-dim);
+    flex:            1;
+    min-width:       0;
+  }
+  .bottom-nav-item.active {
+    color:      var(--accent-ocean);
+    background: rgba(11,126,200,0.08);
+  }
+  .bottom-nav-item span {
+    font-family:    var(--font-mono);
+    font-size:      7px;
+    letter-spacing: 0.10em;
+    text-transform: uppercase;
+    white-space:    nowrap;
+    overflow:       hidden;
+    text-overflow:  ellipsis;
+    max-width:      100%;
+  }
+
+  .main-content-area { padding-bottom: 72px !important; }
+
+  .chart-scroll-wrap {
+    overflow-x:                scroll;
+    -webkit-overflow-scrolling: touch;
+  }
+  .chart-scroll-wrap > * { min-width: 520px; }
+
+  .mid-row-grid { grid-template-columns: 1fr !important; }
+  .kpi-grid     { grid-template-columns: repeat(2, 1fr) !important; }
+}
+
+/* ================================================================
+   22. LEAFLET OVERRIDES
+   ================================================================ */
+.leaflet-container {
+  background:  var(--bg-app) !important;
+  font-family: var(--font-body) !important;
+}
+.leaflet-tile-pane {
+  filter: saturate(0.85) brightness(1.02);
+}
+.leaflet-control-zoom a {
+  background:   var(--bg-surface) !important;
+  color:        var(--accent-ocean) !important;
+  border-color: var(--border-ui) !important;
+  font-family:  var(--font-mono) !important;
+  box-shadow:   0 1px 4px rgba(0,0,0,0.08) !important;
+}
+.leaflet-control-zoom a:hover {
+  background: #E5EFF8 !important;
+  color:      var(--accent-ocean) !important;
+}
+.leaflet-popup-content-wrapper {
+  background:    var(--bg-surface) !important;
+  border:        1px solid var(--border-ui) !important;
+  border-radius: 10px !important;
+  color:         var(--text-primary) !important;
+  box-shadow:    0 4px 16px rgba(0,0,0,0.12) !important;
+}
+.leaflet-popup-tip         { background: var(--bg-surface) !important; }
+.leaflet-attribution-flag  { display: none !important; }
+.leaflet-control-attribution {
+  background: rgba(255,255,255,0.90) !important;
+  color:      var(--text-dim) !important;
+  font-size:  9px !important;
+  border-top: 1px solid var(--border-ui) !important;
+}

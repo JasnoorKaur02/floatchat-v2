@@ -16,11 +16,22 @@ const STAGES = [
 
 const STAGE_DURATIONS = [650, 850, 980, 1700, 560]; // ms active per stage
 
+const GDAC_STAGES = [
+  { label: 'CONNECTING\nTO GDAC'    },
+  { label: 'DOWNLOADING\nPROFILES'  },
+  { label: 'PARSING\nDATA'          },
+  { label: 'EMBEDDING TO\nCHROMADB' },
+  { label: 'COMPLETE'               },
+] as const;
+
+const GDAC_SUGGESTED = ['6901254', '2902120', '6902115', '6901269'] as const;
+
 /* ================================================================
    TYPES
    ================================================================ */
 type Phase      = 'idle' | 'processing' | 'success';
 type StageState = 'pending' | 'active' | 'complete';
+type GdacPhase  = 'idle' | 'fetching' | 'success' | 'error';
 
 interface UploadSummary {
   profileCount: number;
@@ -34,6 +45,14 @@ interface UploadSummary {
   fileSize:     string;
 }
 
+interface GdacResult {
+  wmoId:     string;
+  nProfiles: number;
+  dateMin:   string;
+  dateMax:   string;
+  region:    string;
+}
+
 /* ================================================================
    HELPERS
    ================================================================ */
@@ -41,6 +60,16 @@ function formatBytes(n: number): string {
   if (n < 1024)    return `${n} B`;
   if (n < 1048576) return `${(n / 1024).toFixed(1)} KB`;
   return `${(n / 1048576).toFixed(2)} MB`;
+}
+
+const delay = (ms: number) => new Promise<void>(resolve => setTimeout(resolve, ms));
+
+function deriveRegion(lat: number, lon: number): string {
+  if (lon >= 55 && lon <= 78  && lat >= 5  && lat <= 25) return 'Arabian Sea';
+  if (lon >= 78 && lon <= 100 && lat >= 0  && lat <= 22) return 'Bay of Bengal';
+  if (lat <= -40)                                         return 'Southern Ocean';
+  if (lon >= 20 && lon <= 120)                            return 'Indian Ocean';
+  return 'Global Ocean';
 }
 
 async function parseUpload(file: File): Promise<UploadSummary> {
@@ -133,6 +162,18 @@ function FileIcon() {
   );
 }
 
+function GdacIcon() {
+  return (
+    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="var(--accent-ocean)" strokeWidth="1.5" aria-hidden="true">
+      <circle cx="12" cy="12" r="2" />
+      <path d="M16.24 7.76a6 6 0 010 8.49" />
+      <path d="M7.76 16.24a6 6 0 010-8.49" />
+      <path d="M19.07 4.93a10 10 0 010 14.14" />
+      <path d="M4.93 19.07a10 10 0 010-14.14" />
+    </svg>
+  );
+}
+
 /* ================================================================
    STAGE CIRCLE
    ================================================================ */
@@ -188,12 +229,20 @@ function StageCircle({ state, index }: { state: StageState; index: number }) {
    MAIN PAGE
    ================================================================ */
 const UploadPage: NextPage = () => {
+  /* ── File upload state ── */
   const [phase,      setPhase]      = useState<Phase>('idle');
   const [isDragOver, setIsDragOver] = useState(false);
   const [stageIdx,   setStageIdx]   = useState(-1);
   const [summary,    setSummary]    = useState<UploadSummary | null>(null);
   const [sampleTab,  setSampleTab]  = useState<'csv' | 'json'>('csv');
   const fileInputRef = useRef<HTMLInputElement>(null);
+
+  /* ── GDAC fetch state ── */
+  const [gdacWmo,       setGdacWmo]       = useState('');
+  const [gdacPhase,     setGdacPhase]     = useState<GdacPhase>('idle');
+  const [gdacStageIdx,  setGdacStageIdx]  = useState(-1);
+  const [gdacResult,    setGdacResult]    = useState<GdacResult | null>(null);
+  const [gdacError,     setGdacError]     = useState('');
 
   /* ── File processing ── */
   const processFile = useCallback(async (file: File) => {
@@ -222,6 +271,90 @@ const UploadPage: NextPage = () => {
     return () => { cancelled = true; };
   }, [phase]);
 
+  /* ── GDAC fetch handler ── */
+  const handleGdacFetch = useCallback(async () => {
+    const wmo = gdacWmo.trim().replace(/^WMO-/i, '');
+    if (!wmo || gdacPhase === 'fetching') return;
+
+    setGdacPhase('fetching');
+    setGdacStageIdx(0);
+    setGdacResult(null);
+    setGdacError('');
+
+    try {
+      await delay(450);
+      setGdacStageIdx(1);
+
+      const base = process.env.NEXT_PUBLIC_BACKEND_URL || 'http://localhost:8000';
+      const resp = await fetch(`${base}/fetch-gdac/${encodeURIComponent(wmo)}`);
+      if (!resp.ok) {
+        const msg = await resp.text().catch(() => '');
+        throw new Error(`GDAC returned ${resp.status}${msg ? ': ' + msg.slice(0, 120) : ''}`);
+      }
+      const data = await resp.json() as {
+        n_profiles: number;
+        profiles:   Array<Record<string, unknown>>;
+        source:     string;
+      };
+
+      setGdacStageIdx(2);
+      await delay(380);
+      setGdacStageIdx(3);
+
+      /* Map GDAC profiles → FloatRecord format for /embed-profiles */
+      const records = (data.profiles || []).map((p, i) => ({
+        id:       `WMO-${wmo}-${String(((p.profile as number) ?? i + 1)).padStart(3, '0')}`,
+        floatId:  `WMO-${wmo}`,
+        lat:      (p.lat as number) ?? 0,
+        lon:      (p.lon as number) ?? 0,
+        date:     (p.date as string) ?? new Date().toISOString().slice(0, 10),
+        temp:     (p.temp_surface as number) ?? 0,
+        salinity: (p.psal_surface as number) ?? 35.0,
+        depth:    ((p.pres_range as number[]) ?? [])[1] ?? 1000,
+        region:   deriveRegion((p.lat as number) ?? 0, (p.lon as number) ?? 0),
+        program:  'IFREMER GDAC',
+        cycle:    (p.profile as number) ?? i + 1,
+      }));
+
+      if (records.length > 0) {
+        const embedResp = await fetch(`${base}/embed-profiles`, {
+          method:  'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body:    JSON.stringify(records),
+        });
+        if (!embedResp.ok) throw new Error(`Embedding failed (${embedResp.status})`);
+      }
+
+      setGdacStageIdx(4);
+      await delay(400);
+
+      /* Persist GDAC WMO IDs to localStorage for badge in fleet table */
+      try {
+        const existing: string[] = JSON.parse(localStorage.getItem('gdac_floats') || '[]');
+        if (!existing.includes(`WMO-${wmo}`)) {
+          localStorage.setItem('gdac_floats', JSON.stringify([...existing, `WMO-${wmo}`]));
+        }
+      } catch { /* localStorage unavailable */ }
+
+      const dates = (data.profiles || [])
+        .map(p => p.date as string).filter(Boolean).sort() as string[];
+      const first = data.profiles?.[0];
+
+      setGdacResult({
+        wmoId:     wmo,
+        nProfiles: data.n_profiles ?? records.length,
+        dateMin:   dates[0] ?? '',
+        dateMax:   dates[dates.length - 1] ?? '',
+        region:    deriveRegion((first?.lat as number) ?? 0, (first?.lon as number) ?? 0),
+      });
+      setGdacPhase('success');
+
+    } catch (err: unknown) {
+      setGdacError(err instanceof Error ? err.message : 'Unknown error');
+      setGdacPhase('error');
+    }
+  }, [gdacWmo, gdacPhase]);
+
   /* ── Drag handlers ── */
   const onDragOver  = (e: React.DragEvent) => { e.preventDefault(); setIsDragOver(true); };
   const onDragLeave = (e: React.DragEvent) => { e.preventDefault(); setIsDragOver(false); };
@@ -240,6 +373,14 @@ const UploadPage: NextPage = () => {
     return 'pending';
   };
 
+  const gdacStageState = (i: number): StageState => {
+    if (gdacPhase === 'success')    return 'complete';
+    if (gdacPhase !== 'fetching')   return 'pending';
+    if (i < gdacStageIdx)           return 'complete';
+    if (i === gdacStageIdx)         return 'active';
+    return 'pending';
+  };
+
   /* Stage description text */
   const stageDesc = (i: number, s: UploadSummary): string => {
     if (i === 0) return `Reading ${s.fileName} (${s.fileSize})…`;
@@ -253,7 +394,7 @@ const UploadPage: NextPage = () => {
     <DashboardLayout>
       <Head><title>FloatChat — Upload Data</title></Head>
 
-      <div style={{ display:'flex', flexDirection:'column', gap:24, height:'100%' }}>
+      <div style={{ display:'flex', flexDirection:'column', gap:24, height:'100%', overflowY:'auto', padding:'24px 28px' }}>
 
         {/* ── PAGE TITLE ── */}
         <div style={{ display:'flex', alignItems:'baseline', gap:12 }}>
@@ -613,6 +754,263 @@ const UploadPage: NextPage = () => {
             )}
           </>
         )}
+
+        {/* ════════════════════════════════════════════════════════
+            GDAC — FETCH REAL ARGO DATA
+            ════════════════════════════════════════════════════════ */}
+        <div className="panel" style={{ borderRadius:8, overflow:'hidden' }}>
+
+          {/* Header */}
+          <div style={{
+            padding:'16px 24px', borderBottom:'1px solid var(--border-ui)',
+            display:'flex', alignItems:'center', gap:14,
+          }}>
+            <GdacIcon />
+            <div style={{ flex:1 }}>
+              <div style={{
+                fontFamily:'var(--font-display)', fontWeight:300, fontSize:10,
+                letterSpacing:'0.22em', textTransform:'uppercase',
+                color:'var(--accent-ocean)', marginBottom:3,
+              }}>
+                FETCH FROM ARGO GDAC
+              </div>
+              <div style={{ fontFamily:'var(--font-body)', fontSize:12, color:'var(--text-muted)' }}>
+                Load real float data directly from the global database
+              </div>
+            </div>
+            <span style={{
+              fontFamily:'var(--font-mono)', fontSize:9, letterSpacing:'0.14em',
+              border:'1px solid rgba(13,158,126,0.30)', borderRadius:3,
+              padding:'2px 9px', color:'var(--accent-teal)',
+              background:'rgba(13,158,126,0.06)',
+            }}>
+              LIVE
+            </span>
+          </div>
+
+          {/* Input row + chips */}
+          <div style={{ padding:'18px 24px', display:'flex', flexDirection:'column', gap:12 }}>
+            <div style={{ display:'flex', gap:8 }}>
+              <input
+                value={gdacWmo}
+                onChange={e => setGdacWmo(e.target.value)}
+                onKeyDown={e => { if (e.key === 'Enter') handleGdacFetch(); }}
+                placeholder="Enter WMO Float ID  (e.g. 6901254)"
+                style={{
+                  flex:1, padding:'8px 14px',
+                  fontFamily:'var(--font-mono)', fontSize:12, letterSpacing:'0.04em',
+                  color:'var(--text-primary)', background:'var(--bg-input)',
+                  border:'1px solid var(--border-ui)', borderRadius:4, outline:'none',
+                  transition:'border-color 0.15s ease',
+                }}
+                onFocus={e  => { e.currentTarget.style.borderColor = 'var(--accent-ocean)'; e.currentTarget.style.boxShadow = '0 0 0 3px rgba(11,126,200,0.08)'; }}
+                onBlur={e   => { e.currentTarget.style.borderColor = 'var(--border-ui)';    e.currentTarget.style.boxShadow = 'none'; }}
+              />
+              <button
+                onClick={handleGdacFetch}
+                disabled={!gdacWmo.trim() || gdacPhase === 'fetching'}
+                style={{
+                  padding:'8px 22px',
+                  fontFamily:'var(--font-display)', fontWeight:300, fontSize:9,
+                  letterSpacing:'0.16em', textTransform:'uppercase',
+                  color:       (!gdacWmo.trim() || gdacPhase === 'fetching') ? 'var(--text-dim)' : 'var(--accent-ocean)',
+                  background:  'transparent',
+                  border:      '1px solid',
+                  borderColor: (!gdacWmo.trim() || gdacPhase === 'fetching') ? 'var(--border-ui)' : 'rgba(11,126,200,0.35)',
+                  borderRadius: 4,
+                  cursor:      (!gdacWmo.trim() || gdacPhase === 'fetching') ? 'not-allowed' : 'pointer',
+                  transition:  'all 0.15s ease', whiteSpace:'nowrap',
+                }}
+                onMouseEnter={e => {
+                  if (gdacWmo.trim() && gdacPhase !== 'fetching') {
+                    e.currentTarget.style.background  = 'rgba(11,126,200,0.06)';
+                    e.currentTarget.style.borderColor = 'rgba(11,126,200,0.55)';
+                  }
+                }}
+                onMouseLeave={e => {
+                  e.currentTarget.style.background  = 'transparent';
+                  e.currentTarget.style.borderColor = gdacWmo.trim() ? 'rgba(11,126,200,0.35)' : 'var(--border-ui)';
+                }}
+              >
+                {gdacPhase === 'fetching' ? 'FETCHING…' : 'FETCH DATA'}
+              </button>
+            </div>
+
+            {/* Suggested WMO chips */}
+            <div style={{ display:'flex', alignItems:'center', gap:8, flexWrap:'wrap' }}>
+              <span style={{
+                fontFamily:'var(--font-mono)', fontSize:9, letterSpacing:'0.12em',
+                color:'var(--text-dim)', textTransform:'uppercase',
+              }}>
+                Indian Ocean:
+              </span>
+              {GDAC_SUGGESTED.map(id => (
+                <button
+                  key={id}
+                  onClick={() => setGdacWmo(id)}
+                  style={{
+                    padding:'3px 11px',
+                    fontFamily:'var(--font-mono)', fontSize:10, letterSpacing:'0.06em',
+                    color:       gdacWmo === id ? 'var(--accent-ocean)' : 'var(--text-muted)',
+                    background:  gdacWmo === id ? 'rgba(11,126,200,0.08)' : 'transparent',
+                    border:      '1px solid',
+                    borderColor: gdacWmo === id ? 'rgba(11,126,200,0.35)' : 'var(--border-ui)',
+                    borderRadius: 3, cursor:'pointer', transition:'all 0.12s ease',
+                  }}
+                >
+                  {id}
+                </button>
+              ))}
+            </div>
+          </div>
+
+          {/* Pipeline + result */}
+          {gdacPhase !== 'idle' && (
+            <div style={{
+              borderTop:'1px solid var(--border-ui)', padding:'28px 32px',
+              display:'flex', flexDirection:'column', gap:22,
+            }}>
+              {/* Stage pipeline */}
+              <div style={{ display:'flex', alignItems:'flex-start', justifyContent:'center' }}>
+                {GDAC_STAGES.map((stage, i) => {
+                  const state = gdacStageState(i);
+                  return (
+                    <React.Fragment key={i}>
+                      <div style={{ display:'flex', flexDirection:'column', alignItems:'center', gap:10 }}>
+                        <StageCircle state={state} index={i} />
+                        <div style={{
+                          fontFamily:'var(--font-display)', fontWeight:300,
+                          fontSize:7.5, letterSpacing:'0.12em', textTransform:'uppercase',
+                          textAlign:'center', lineHeight:1.45,
+                          maxWidth: i === 3 ? 74 : 62,
+                          whiteSpace:'pre-line',
+                          color: state === 'complete' ? 'var(--accent-teal)'
+                               : state === 'active'   ? 'var(--text-primary)'
+                               : 'var(--text-dim)',
+                          transition:'color 0.35s ease',
+                        }}>
+                          {stage.label}
+                        </div>
+                      </div>
+                      {i < GDAC_STAGES.length - 1 && (
+                        <div style={{
+                          flex:1, height:1.5,
+                          alignSelf:'flex-start', marginTop:17,
+                          minWidth:20, maxWidth:72,
+                          background: state === 'complete'
+                            ? 'linear-gradient(90deg, var(--accent-ocean) 0%, rgba(11,126,200,0.25) 100%)'
+                            : '#CDD7E2',
+                          transition:'background 0.45s ease',
+                        }} />
+                      )}
+                    </React.Fragment>
+                  );
+                })}
+              </div>
+
+              {/* Error state */}
+              {gdacPhase === 'error' && (
+                <div style={{
+                  display:'flex', alignItems:'center', gap:12, padding:'10px 16px',
+                  background:'#FEF2F2', border:'1px solid #FECACA', borderRadius:6,
+                }}>
+                  <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="var(--accent-coral)" strokeWidth="2">
+                    <path d="M10.29 3.86L1.82 18a2 2 0 001.71 3h16.94a2 2 0 001.71-3L13.71 3.86a2 2 0 00-3.42 0z" />
+                    <line x1="12" y1="9" x2="12" y2="13" /><line x1="12" y1="17" x2="12.01" y2="17" />
+                  </svg>
+                  <span style={{ fontFamily:'var(--font-mono)', fontSize:10, color:'var(--accent-coral)', letterSpacing:'0.06em', flex:1 }}>
+                    {gdacError}
+                  </span>
+                  <button
+                    onClick={() => { setGdacPhase('idle'); setGdacError(''); setGdacStageIdx(-1); }}
+                    style={{
+                      fontFamily:'var(--font-mono)', fontSize:9, letterSpacing:'0.12em',
+                      color:'var(--accent-coral)', background:'none',
+                      border:'1px solid rgba(220,74,47,0.30)', borderRadius:3,
+                      padding:'3px 10px', cursor:'pointer',
+                    }}
+                  >
+                    RETRY
+                  </button>
+                </div>
+              )}
+
+              {/* Success summary */}
+              {gdacPhase === 'success' && gdacResult && (
+                <div style={{
+                  padding:'20px 24px', background:'rgba(13,158,126,0.04)',
+                  border:'1px solid rgba(13,158,126,0.20)', borderRadius:8,
+                  display:'flex', flexDirection:'column', gap:16,
+                  animation:'slide-in-up 0.28s ease-out forwards',
+                }}>
+                  {/* Banner */}
+                  <div style={{ display:'flex', alignItems:'center', gap:10 }}>
+                    <div style={{
+                      width:8, height:8, borderRadius:'50%',
+                      background:'var(--accent-teal)', flexShrink:0,
+                    }} />
+                    <span style={{
+                      fontFamily:'var(--font-mono)', fontSize:11,
+                      color:'var(--accent-teal)', letterSpacing:'0.06em',
+                    }}>
+                      WMO-{gdacResult.wmoId} · {gdacResult.nProfiles} profiles · now searchable in FloatChat AI
+                    </span>
+                    <button
+                      onClick={() => { setGdacPhase('idle'); setGdacResult(null); setGdacWmo(''); setGdacStageIdx(-1); }}
+                      style={{
+                        marginLeft:'auto', fontFamily:'var(--font-mono)', fontSize:9,
+                        letterSpacing:'0.12em', color:'var(--text-dim)',
+                        background:'none', border:'1px solid var(--border-ui)',
+                        borderRadius:3, padding:'3px 10px', cursor:'pointer',
+                      }}
+                    >
+                      FETCH ANOTHER
+                    </button>
+                  </div>
+
+                  {/* Stats grid */}
+                  <div style={{ display:'grid', gridTemplateColumns:'repeat(3,1fr)', gap:16 }}>
+                    <div>
+                      <div className="label-caps" style={{ marginBottom:6 }}>PROFILES LOADED</div>
+                      <div style={{
+                        fontFamily:'var(--font-mono)', fontSize:28,
+                        color:'var(--accent-ocean)', letterSpacing:'0.04em',
+                      }}>
+                        {gdacResult.nProfiles}
+                      </div>
+                    </div>
+                    <div>
+                      <div className="label-caps" style={{ marginBottom:6 }}>DATE RANGE</div>
+                      <div style={{
+                        fontFamily:'var(--font-mono)', fontSize:10,
+                        color:'var(--text-primary)', letterSpacing:'0.04em', lineHeight:1.8,
+                      }}>
+                        {gdacResult.dateMin || '—'}<br />
+                        <span style={{ color:'var(--text-dim)' }}>→ </span>
+                        {gdacResult.dateMax || '—'}
+                      </div>
+                    </div>
+                    <div>
+                      <div className="label-caps" style={{ marginBottom:6 }}>REGION</div>
+                      <div style={{
+                        fontFamily:'var(--font-mono)', fontSize:12,
+                        color:'var(--text-primary)', letterSpacing:'0.04em',
+                      }}>
+                        {gdacResult.region}
+                      </div>
+                      <div style={{
+                        fontFamily:'var(--font-mono)', fontSize:9,
+                        color:'var(--text-dim)', marginTop:4, letterSpacing:'0.06em',
+                      }}>
+                        IFREMER GDAC
+                      </div>
+                    </div>
+                  </div>
+                </div>
+              )}
+            </div>
+          )}
+        </div>
 
         {/* ════════════════════════════════════════════════════════
             SAMPLE FORMAT (idle only)

@@ -1,3 +1,4 @@
+import { useState, useEffect } from 'react';
 import type { NextPage } from 'next';
 import Head from 'next/head';
 import DashboardLayout from '@/components/DashboardLayout';
@@ -103,7 +104,7 @@ function StatusBadge({ status }: { status: FloatStatus }) {
 /* ================================================================
    FLEET TABLE ROW
    ================================================================ */
-function FloatRow({ f }: { f: ArgoFloat }) {
+function FloatRow({ f, isGdac }: { f: ArgoFloat; isGdac?: boolean }) {
   const hoursAgo = Math.round((Date.now() - new Date(f.lastSeen).getTime()) / 3_600_000);
   const age      = hoursAgo < 24 ? `${hoursAgo}h ago` : `${Math.floor(hoursAgo / 24)}d ago`;
   const batColor = f.battery > 50 ? 'var(--accent-bio)' : f.battery > 20 ? 'var(--accent-warn)' : 'var(--accent-alert)';
@@ -112,8 +113,20 @@ function FloatRow({ f }: { f: ArgoFloat }) {
   return (
     <tr style={{ borderBottom: '1px solid var(--border-ui)' }}>
       <td style={{ padding: '11px 16px' }}>
-        <div style={{ fontFamily: 'var(--font-mono)', fontSize: 11, color: 'var(--accent-ocean)', letterSpacing: '0.04em' }}>
-          {f.id}
+        <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+          <span style={{ fontFamily: 'var(--font-mono)', fontSize: 11, color: 'var(--accent-ocean)', letterSpacing: '0.04em' }}>
+            {f.id}
+          </span>
+          {isGdac && (
+            <span style={{
+              fontFamily: 'var(--font-mono)', fontSize: 8, letterSpacing: '0.12em',
+              color: '#0D9E7E', background: 'rgba(13,158,126,0.10)',
+              border: '1px solid rgba(13,158,126,0.30)', borderRadius: 3,
+              padding: '1px 5px', textTransform: 'uppercase' as const,
+            }}>
+              GDAC
+            </span>
+          )}
         </div>
         <div style={{ fontFamily: 'var(--font-body)', fontSize: 10, color: 'var(--text-dim)', marginTop: 2 }}>
           {f.name}
@@ -166,6 +179,13 @@ function FloatRow({ f }: { f: ArgoFloat }) {
 const Dashboard: NextPage = () => {
   const stats  = fleetStats(ARGO_FLOATS);
   const alerts = ARGO_FLOATS.filter(f => f.status === 'warning' || f.status === 'error');
+  const [gdacFloats, setGdacFloats] = useState<string[]>([]);
+  useEffect(() => {
+    try {
+      const stored = JSON.parse(localStorage.getItem('gdac_floats') || '[]');
+      setGdacFloats(Array.isArray(stored) ? stored : []);
+    } catch { /* ignore */ }
+  }, []);
 
   const basinData = [
     { name: 'Atlantic',  count: 3, color: '#378ADD' },
@@ -398,7 +418,7 @@ const Dashboard: NextPage = () => {
                   </tr>
                 </thead>
                 <tbody>
-                  {ARGO_FLOATS.map(f => <FloatRow key={f.id} f={f} />)}
+                  {ARGO_FLOATS.map(f => <FloatRow key={f.id} f={f} isGdac={gdacFloats.includes(f.id)} />)}
                 </tbody>
               </table>
             </div>

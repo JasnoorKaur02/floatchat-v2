@@ -71,6 +71,7 @@ export default async function handler(req, res) {
 specialising in the Indian Ocean ARGO float network.
 Answer using the retrieved context. Cite float WMO IDs, depths, temperatures, dates.
 Be concise and scientific.
+Real ARGO profile data fetched directly from the IFREMER GDAC may be available in the context below — these are marked with program "IFREMER GDAC" and reflect actual float observations.
 
 RETRIEVED ARGO CONTEXT:
 ${context}`

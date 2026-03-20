@@ -244,6 +244,13 @@ const UploadPage: NextPage = () => {
   const [gdacResult,    setGdacResult]    = useState<GdacResult | null>(null);
   const [gdacError,     setGdacError]     = useState('');
 
+  /* ── Simple GDAC fetch state ── */
+  const [wmoId,          setWmoId]          = useState('');
+  const [gdacLoading,    setGdacLoading]    = useState(false);
+  const [gdacStage,      setGdacStage]      = useState(0);
+  const [simpleFetchResult, setSimpleFetchResult] = useState<Record<string, unknown> | null>(null);
+  const [simpleFetchError,  setSimpleFetchError]  = useState('');
+
   /* ── File processing ── */
   const processFile = useCallback(async (file: File) => {
     const parsed = await parseUpload(file);
@@ -285,8 +292,7 @@ const UploadPage: NextPage = () => {
       await delay(450);
       setGdacStageIdx(1);
 
-      const base = process.env.NEXT_PUBLIC_BACKEND_URL || 'http://localhost:8000';
-      const resp = await fetch(`${base}/fetch-gdac/${encodeURIComponent(wmo)}`);
+      const resp = await fetch(`/api/gdac?wmoId=${encodeURIComponent(wmo)}`);
       if (!resp.ok) {
         const msg = await resp.text().catch(() => '');
         throw new Error(`GDAC returned ${resp.status}${msg ? ': ' + msg.slice(0, 120) : ''}`);
@@ -317,7 +323,7 @@ const UploadPage: NextPage = () => {
       }));
 
       if (records.length > 0) {
-        const embedResp = await fetch(`${base}/embed-profiles`, {
+        const embedResp = await fetch('/api/embed', {
           method:  'POST',
           headers: { 'Content-Type': 'application/json' },
           body:    JSON.stringify(records),
@@ -388,6 +394,36 @@ const UploadPage: NextPage = () => {
     if (i === 2) return `Validating ${s.rowCount.toLocaleString()} data points — coordinate bounds, depth ranges, null checks`;
     if (i === 3) return `Embedding ${s.profileCount} depth profiles into ChromaDB vector store (dim=1536)…`;
     return 'Finalising indices and building float metadata cache';
+  };
+
+  /* ── Simple GDAC fetch handler ── */
+  const handleWmoFetch = async () => {
+    setGdacLoading(true);
+    setGdacStage(0);
+    setSimpleFetchError('');
+    setSimpleFetchResult(null);
+    try {
+      setGdacStage(1);
+      const res = await fetch(`/api/gdac?wmoId=${encodeURIComponent(wmoId)}`);
+      if (!res.ok) throw new Error('Float not found on GDAC');
+      const data = await res.json() as Record<string, unknown>;
+      setGdacStage(2);
+      await new Promise<void>(r => setTimeout(r, 500));
+      setGdacStage(3);
+      if (Array.isArray((data as { profiles?: unknown[] }).profiles) && (data as { profiles: unknown[] }).profiles.length) {
+        await fetch('/api/embed', {
+          method:  'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body:    JSON.stringify((data as { profiles: unknown[] }).profiles),
+        });
+      }
+      setGdacStage(4);
+      setSimpleFetchResult(data);
+    } catch (err: unknown) {
+      setSimpleFetchError(err instanceof Error ? err.message : 'Failed to fetch from GDAC');
+    } finally {
+      setGdacLoading(false);
+    }
   };
 
   return (
@@ -754,6 +790,142 @@ const UploadPage: NextPage = () => {
             )}
           </>
         )}
+
+        {/* ── OR divider ── */}
+        <div style={{ display:'flex', alignItems:'center', gap:16 }}>
+          <div style={{ flex:1, height:1, background:'var(--border-ui)' }} />
+          <span style={{
+            fontFamily:'var(--font-mono)', fontSize:9, letterSpacing:'0.18em',
+            textTransform:'uppercase', color:'var(--text-dim)',
+            padding:'0 4px',
+          }}>
+            OR
+          </span>
+          <div style={{ flex:1, height:1, background:'var(--border-ui)' }} />
+        </div>
+
+        {/* GDAC FETCH SECTION */}
+        <div style={{
+          border: '1px solid #CBD5E1',
+          borderRadius: '12px',
+          padding: '32px',
+          background: '#FFFFFF',
+          marginBottom: '24px'
+        }}>
+          <div style={{ marginBottom: '20px' }}>
+            <h3 style={{
+              fontFamily: 'var(--font-display)',
+              fontSize: '13px',
+              letterSpacing: '0.15em',
+              color: '#334155',
+              marginBottom: '4px'
+            }}>FETCH FROM ARGO GDAC</h3>
+            <p style={{ fontSize: '13px', color: '#64748B' }}>
+              Load real float data directly from the global database
+            </p>
+          </div>
+
+          <div style={{ display: 'flex', gap: '10px', marginBottom: '14px' }}>
+            <input
+              type="text"
+              value={wmoId}
+              onChange={e => setWmoId(e.target.value)}
+              placeholder="Enter WMO Float ID e.g. 6901254"
+              style={{
+                flex: 1,
+                padding: '10px 14px',
+                border: '1px solid #CBD5E1',
+                borderRadius: '8px',
+                fontSize: '13px',
+                fontFamily: 'var(--font-mono)',
+                outline: 'none',
+                background: '#F8FAFC'
+              }}
+            />
+            <button
+              onClick={handleWmoFetch}
+              disabled={!wmoId || gdacLoading}
+              style={{
+                padding: '10px 24px',
+                background: wmoId && !gdacLoading ? '#0B7EC8' : '#CBD5E1',
+                color: '#FFFFFF',
+                border: 'none',
+                borderRadius: '8px',
+                fontSize: '12px',
+                fontFamily: 'var(--font-display)',
+                letterSpacing: '0.1em',
+                cursor: wmoId && !gdacLoading ? 'pointer' : 'not-allowed',
+              }}
+            >
+              {gdacLoading ? 'FETCHING...' : 'FETCH'}
+            </button>
+          </div>
+
+          <div style={{ display: 'flex', gap: '8px', marginBottom: '20px', flexWrap: 'wrap' }}>
+            {['6901254', '2902120', '6902115', '6901269'].map(id => (
+              <button
+                key={id}
+                onClick={() => setWmoId(id)}
+                style={{
+                  padding: '4px 12px',
+                  background: '#F0F4F8',
+                  border: '1px solid #CBD5E1',
+                  borderRadius: '20px',
+                  fontSize: '11px',
+                  fontFamily: 'var(--font-mono)',
+                  cursor: 'pointer',
+                  color: '#334155'
+                }}
+              >
+                {id}
+              </button>
+            ))}
+          </div>
+
+          {gdacLoading && (
+            <div style={{ display: 'flex', gap: '8px', alignItems: 'center', marginBottom: '16px' }}>
+              {['CONNECTING', 'DOWNLOADING', 'PARSING', 'EMBEDDING', 'COMPLETE'].map((stage, i) => (
+                <React.Fragment key={stage}>
+                  <span style={{
+                    fontSize: '10px',
+                    fontFamily: 'var(--font-display)',
+                    letterSpacing: '0.08em',
+                    color: gdacStage >= i ? '#0B7EC8' : '#CBD5E1',
+                    fontWeight: gdacStage === i ? 600 : 400
+                  }}>{stage}</span>
+                  {i < 4 && <span style={{ color: '#CBD5E1', fontSize: '10px' }}>→</span>}
+                </React.Fragment>
+              ))}
+            </div>
+          )}
+
+          {simpleFetchResult && (
+            <div style={{
+              padding: '12px 16px',
+              background: '#F0FDF4',
+              border: '1px solid #86EFAC',
+              borderRadius: '8px',
+              fontSize: '12px',
+              fontFamily: 'var(--font-mono)',
+              color: '#166534'
+            }}>
+              ✓ WMO-{simpleFetchResult.wmo_id as string} · {simpleFetchResult.n_profiles as number} profiles loaded · now searchable in FloatChat AI
+            </div>
+          )}
+
+          {simpleFetchError && (
+            <div style={{
+              padding: '12px 16px',
+              background: '#FEF2F2',
+              border: '1px solid #FCA5A5',
+              borderRadius: '8px',
+              fontSize: '12px',
+              color: '#991B1B'
+            }}>
+              ✗ {simpleFetchError}
+            </div>
+          )}
+        </div>
 
         {/* ════════════════════════════════════════════════════════
             GDAC — FETCH REAL ARGO DATA

@@ -11,13 +11,14 @@ import io
 import json
 import os
 import tempfile
-from typing import Any
+from contextlib import asynccontextmanager
+from typing import Any, Union
 
 import chromadb
 import httpx
 import numpy as np
 import xarray as xr
-from fastapi import FastAPI, File, HTTPException, UploadFile
+from fastapi import FastAPI, File, HTTPException, Request, UploadFile
 from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel
 from chromadb.utils import embedding_functions
@@ -30,10 +31,95 @@ from seed_data import (
 )
 
 # ---------------------------------------------------------------------------
+# ChromaDB — persistent local store (declared early so lifespan can use it)
+# ---------------------------------------------------------------------------
+
+CHROMA_PATH = os.path.join(os.path.dirname(__file__), "chroma_db")
+
+print("FloatChat backend starting on Railway...")
+print(f"ChromaDB path: {CHROMA_PATH}")
+
+chroma_client = chromadb.PersistentClient(path=CHROMA_PATH)
+
+default_ef = embedding_functions.DefaultEmbeddingFunction()
+
+col_profiles  = chroma_client.get_or_create_collection("argo_profiles",  embedding_function=default_ef)
+col_knowledge = chroma_client.get_or_create_collection("ocean_knowledge", embedding_function=default_ef)
+col_anomalies = chroma_client.get_or_create_collection("anomaly_history", embedding_function=default_ef)
+
+
+# ---------------------------------------------------------------------------
+# Seed helper — used by lifespan and GET /seed
+# ---------------------------------------------------------------------------
+
+async def seed_database() -> dict:
+    """Load Indian Ocean mock data into all three ChromaDB collections."""
+    if ARGO_PROFILES:
+        texts = [profile_to_text(p) for p in ARGO_PROFILES]
+        col_profiles.upsert(
+            ids       = [p["id"] for p in ARGO_PROFILES],
+            documents = texts,
+            metadatas = [
+                {k: str(v) for k, v in p.items() if k != "id"}
+                for p in ARGO_PROFILES
+            ],
+        )
+
+    if OCEAN_KNOWLEDGE:
+        texts = [k["text"] for k in OCEAN_KNOWLEDGE]
+        col_knowledge.upsert(
+            ids       = [k["id"] for k in OCEAN_KNOWLEDGE],
+            documents = texts,
+            metadatas = [{"topic": k["topic"]} for k in OCEAN_KNOWLEDGE],
+        )
+
+    if ANOMALY_HISTORY:
+        texts = [a["text"] for a in ANOMALY_HISTORY]
+        col_anomalies.upsert(
+            ids       = [a["id"] for a in ANOMALY_HISTORY],
+            documents = texts,
+            metadatas = [
+                {k: str(v) for k, v in a.items() if k not in ("id", "text")}
+                for a in ANOMALY_HISTORY
+            ],
+        )
+
+    return {
+        "argo_profiles":   col_profiles.count(),
+        "ocean_knowledge": col_knowledge.count(),
+        "anomaly_history": col_anomalies.count(),
+    }
+
+
+# ---------------------------------------------------------------------------
+# Lifespan — auto-seed on startup if collections are empty
+# ---------------------------------------------------------------------------
+
+@asynccontextmanager
+async def lifespan(app: FastAPI):
+    try:
+        profiles_count = col_profiles.count()
+        knowledge_count = col_knowledge.count()
+        anomaly_count = col_anomalies.count()
+
+        if profiles_count == 0:
+            print("Collections empty — auto-seeding...")
+            await seed_database()
+            print("Auto-seed complete!")
+        else:
+            print(f"Collections have data: {profiles_count} profiles, "
+                  f"{knowledge_count} knowledge, {anomaly_count} anomalies")
+    except Exception as e:
+        print(f"Startup seed error: {e}")
+
+    yield
+
+
+# ---------------------------------------------------------------------------
 # App + CORS
 # ---------------------------------------------------------------------------
 
-app = FastAPI(title="FloatChat API", version="1.0.0")
+app = FastAPI(title="FloatChat API", version="1.0.0", lifespan=lifespan)
 
 app.add_middleware(
     CORSMiddleware,
@@ -45,20 +131,6 @@ app.add_middleware(
     allow_methods=["*"],
     allow_headers=["*"],
 )
-
-# ---------------------------------------------------------------------------
-# ChromaDB — persistent local store
-# ---------------------------------------------------------------------------
-
-CHROMA_PATH = os.path.join(os.path.dirname(__file__), "chroma_db")
-chroma_client = chromadb.PersistentClient(path=CHROMA_PATH)
-
-default_ef = embedding_functions.DefaultEmbeddingFunction()
-
-col_profiles  = chroma_client.get_or_create_collection("argo_profiles",  embedding_function=default_ef)
-col_knowledge = chroma_client.get_or_create_collection("ocean_knowledge", embedding_function=default_ef)
-col_anomalies = chroma_client.get_or_create_collection("anomaly_history", embedding_function=default_ef)
-
 
 # ---------------------------------------------------------------------------
 # Pydantic schemas
@@ -221,63 +293,39 @@ async def seed() -> dict:
     Load realistic Indian Ocean mock data into all three ChromaDB collections.
     Safe to call multiple times — existing IDs are updated, not duplicated.
     """
-    # ── argo_profiles ────────────────────────────────────────────────────────
-    if ARGO_PROFILES:
-        texts = [profile_to_text(p) for p in ARGO_PROFILES]
-        col_profiles.upsert(
-            ids       = [p["id"] for p in ARGO_PROFILES],
-            documents = texts,
-            metadatas = [
-                {k: str(v) for k, v in p.items() if k != "id"}
-                for p in ARGO_PROFILES
-            ],
-        )
-
-    # ── ocean_knowledge ──────────────────────────────────────────────────────
-    if OCEAN_KNOWLEDGE:
-        texts = [k["text"] for k in OCEAN_KNOWLEDGE]
-        col_knowledge.upsert(
-            ids       = [k["id"] for k in OCEAN_KNOWLEDGE],
-            documents = texts,
-            metadatas = [{"topic": k["topic"]} for k in OCEAN_KNOWLEDGE],
-        )
-
-    # ── anomaly_history ──────────────────────────────────────────────────────
-    if ANOMALY_HISTORY:
-        texts = [a["text"] for a in ANOMALY_HISTORY]
-        col_anomalies.upsert(
-            ids       = [a["id"] for a in ANOMALY_HISTORY],
-            documents = texts,
-            metadatas = [
-                {k: str(v) for k, v in a.items() if k not in ("id", "text")}
-                for a in ANOMALY_HISTORY
-            ],
-        )
-
-    return {
-        "seeded": {
-            "argo_profiles":   col_profiles.count(),
-            "ocean_knowledge": col_knowledge.count(),
-            "anomaly_history": col_anomalies.count(),
-        }
-    }
+    counts = await seed_database()
+    return {"seeded": counts}
 
 
 @app.post("/embed-profiles")
-async def embed_profiles(records: list[FloatRecord]) -> dict:
+async def embed_profiles(request: Request) -> dict:
     """
-    Embed an array of float records and store them in argo_profiles.
-    Accepts the same shape as FloatChat's ARGO_FLOATS objects.
+    Embed float records and store them in argo_profiles.
+    Accepts both formats:
+      - Array directly:          [{ id, floatId, lat, ... }, ...]
+      - Object with profiles key: { "profiles": [...] }
     """
-    if not records:
+    body = await request.json()
+
+    # Normalise to a flat list
+    if isinstance(body, dict):
+        raw_list = body.get("profiles", [])
+    elif isinstance(body, list):
+        raw_list = body
+    else:
+        raise HTTPException(status_code=400, detail="Body must be a JSON array or {profiles: [...]}")
+
+    if not raw_list:
         raise HTTPException(status_code=400, detail="No records provided.")
+
+    records = [FloatRecord(**item) for item in raw_list]
 
     texts = [_record_to_text(r) for r in records]
 
     col_profiles.upsert(
         ids       = [r.id for r in records],
         documents = texts,
-        metadatas  = [
+        metadatas = [
             {
                 "floatId":  r.floatId,
                 "lat":      str(r.lat),

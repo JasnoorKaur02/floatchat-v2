@@ -20,7 +20,7 @@ import xarray as xr
 from fastapi import FastAPI, File, HTTPException, UploadFile
 from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel
-from sentence_transformers import SentenceTransformer
+from chromadb.utils import embedding_functions
 
 from seed_data import (
     ANOMALY_HISTORY,
@@ -53,23 +53,11 @@ app.add_middleware(
 CHROMA_PATH = os.path.join(os.path.dirname(__file__), "chroma_db")
 chroma_client = chromadb.PersistentClient(path=CHROMA_PATH)
 
-col_profiles  = chroma_client.get_or_create_collection("argo_profiles")
-col_knowledge = chroma_client.get_or_create_collection("ocean_knowledge")
-col_anomalies = chroma_client.get_or_create_collection("anomaly_history")
+default_ef = embedding_functions.DefaultEmbeddingFunction()
 
-# ---------------------------------------------------------------------------
-# Sentence-transformer embedding model (downloaded once, cached locally)
-# ---------------------------------------------------------------------------
-
-print("Loading embedding model …")
-_embed_model = SentenceTransformer("all-MiniLM-L6-v2")
-print("Embedding model ready.")
-
-
-def embed(texts: list[str]) -> list[list[float]]:
-    """Return a list of float vectors, one per text."""
-    vecs = _embed_model.encode(texts, show_progress_bar=False, normalize_embeddings=True)
-    return vecs.tolist()
+col_profiles  = chroma_client.get_or_create_collection("argo_profiles",  embedding_function=default_ef)
+col_knowledge = chroma_client.get_or_create_collection("ocean_knowledge", embedding_function=default_ef)
+col_anomalies = chroma_client.get_or_create_collection("anomaly_history", embedding_function=default_ef)
 
 
 # ---------------------------------------------------------------------------
@@ -217,7 +205,7 @@ async def health() -> dict:
     """Return server status and collection document counts."""
     return {
         "status":      "ok",
-        "model":       "all-MiniLM-L6-v2",
+        "model":       "chromadb-default-ef",
         "chroma_path": CHROMA_PATH,
         "collections": {
             "argo_profiles":   col_profiles.count(),
@@ -236,12 +224,10 @@ async def seed() -> dict:
     # ── argo_profiles ────────────────────────────────────────────────────────
     if ARGO_PROFILES:
         texts = [profile_to_text(p) for p in ARGO_PROFILES]
-        vecs  = embed(texts)
         col_profiles.upsert(
-            ids        = [p["id"] for p in ARGO_PROFILES],
-            embeddings = vecs,
-            documents  = texts,
-            metadatas  = [
+            ids       = [p["id"] for p in ARGO_PROFILES],
+            documents = texts,
+            metadatas = [
                 {k: str(v) for k, v in p.items() if k != "id"}
                 for p in ARGO_PROFILES
             ],
@@ -250,23 +236,19 @@ async def seed() -> dict:
     # ── ocean_knowledge ──────────────────────────────────────────────────────
     if OCEAN_KNOWLEDGE:
         texts = [k["text"] for k in OCEAN_KNOWLEDGE]
-        vecs  = embed(texts)
         col_knowledge.upsert(
-            ids        = [k["id"] for k in OCEAN_KNOWLEDGE],
-            embeddings = vecs,
-            documents  = texts,
-            metadatas  = [{"topic": k["topic"]} for k in OCEAN_KNOWLEDGE],
+            ids       = [k["id"] for k in OCEAN_KNOWLEDGE],
+            documents = texts,
+            metadatas = [{"topic": k["topic"]} for k in OCEAN_KNOWLEDGE],
         )
 
     # ── anomaly_history ──────────────────────────────────────────────────────
     if ANOMALY_HISTORY:
         texts = [a["text"] for a in ANOMALY_HISTORY]
-        vecs  = embed(texts)
         col_anomalies.upsert(
-            ids        = [a["id"] for a in ANOMALY_HISTORY],
-            embeddings = vecs,
-            documents  = texts,
-            metadatas  = [
+            ids       = [a["id"] for a in ANOMALY_HISTORY],
+            documents = texts,
+            metadatas = [
                 {k: str(v) for k, v in a.items() if k not in ("id", "text")}
                 for a in ANOMALY_HISTORY
             ],
@@ -291,12 +273,10 @@ async def embed_profiles(records: list[FloatRecord]) -> dict:
         raise HTTPException(status_code=400, detail="No records provided.")
 
     texts = [_record_to_text(r) for r in records]
-    vecs  = embed(texts)
 
     col_profiles.upsert(
-        ids        = [r.id for r in records],
-        embeddings = vecs,
-        documents  = texts,
+        ids       = [r.id for r in records],
+        documents = texts,
         metadatas  = [
             {
                 "floatId":  r.floatId,
@@ -412,8 +392,6 @@ async def query(req: QueryRequest) -> dict:
     if req.activeTab:
         query_text += f" {req.activeTab}"
 
-    q_vec = embed([query_text])[0]
-
     # How many results to pull from each collection
     tab = (req.activeTab or "").lower()
     if tab in ("profile", "fleet"):
@@ -429,7 +407,7 @@ async def query(req: QueryRequest) -> dict:
         if col.count() == 0:
             return
         actual_n = min(n, col.count())
-        res = col.query(query_embeddings=[q_vec], n_results=actual_n)
+        res = col.query(query_texts=[query_text], n_results=actual_n)
         for doc, meta, dist in zip(
             res["documents"][0],
             res["metadatas"][0],

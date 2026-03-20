@@ -6,41 +6,30 @@ import React, { useState, useEffect, useRef, useCallback } from 'react';
 const CHUNK_POOL = [
   {
     id: 'WMO-1902480',
-    relevance: 94,
+    score: 94,
     text: 'Float WMO-1902480 recorded anomalous temperature gradient at 400m depth on 2024-03-14. Surface temp 24.2°C vs thermocline at 8.1°C — delta exceeds 2.3°C above the 2010–2020 climatological mean.',
   },
   {
     id: 'WMO-6902915',
-    relevance: 87,
+    score: 87,
     text: 'Salinity profile indicates intrusion of Antarctic Intermediate Water (AAIW) at 800–1000m. Core salinity minimum 34.28 PSU detected. Cross-reference with adjacent float confirms basin-wide signature.',
   },
   {
     id: 'WMO-3902183',
-    relevance: 79,
+    score: 79,
     text: 'Dissolved oxygen saturation dropping below 15% in oxygen minimum zone (OMZ) at 650m depth. Trend consistent with expanding OMZ documented in Indian Ocean sector since 2018.',
   },
   {
     id: 'META-ARGO-v3.4',
-    relevance: 71,
+    score: 71,
     text: 'ARGO float operational parameters: park depth 1000db, profile depth 2000db, cycle time 10 days. Quality control flags QC≥2 applied to all profiles in this query set.',
   },
   {
     id: 'WMO-5904312',
-    relevance: 65,
+    score: 65,
     text: 'Mixed-layer depth shoaling observed in southern Indian Ocean gyre. MLD decreased from 82m to 54m over 6-month period. Possible link to increased stratification under anomalous SST forcing.',
   },
 ];
-
-/* ================================================================
-   MOCK AI RESPONSES
-   ================================================================ */
-const AI_RESPONSES = [
-  'Based on retrieved ARGO telemetry, the Indian Ocean thermocline has deepened by approximately 12m compared to the seasonal baseline. Float WMO-1902480 shows the most pronounced anomaly at 400m depth — temperature 2.3°C above the 2010–2020 climatological mean. This pattern is consistent with a weakening Walker Circulation event. Recommend cross-referencing with ENSO index data from WMO-6902915 salinity records.',
-  'Fleet status nominal: 12 of 12 floats operational. Last synchronisation 2 minutes ago. Three floats — WMO-1902480, WMO-6902915, WMO-3902183 — are flagged for elevated anomaly scores. The oxygen minimum zone expansion at WMO-3902183 warrants priority review. No communication dropouts in the last 72-hour window.',
-  'The salinity intrusion signature in WMO-6902915 matches the Antarctic Intermediate Water layer that typically occupies 800–1000m in this sector. The core salinity minimum of 34.28 PSU is 0.12 PSU fresher than the decadal baseline, suggesting increased Antarctic meltwater input. This is corroborated by similar signatures in the adjacent float WMO-5904312 profile.',
-];
-
-let aiResponseIndex = 0;
 
 /* ================================================================
    TYPEWRITER HOOK — character-by-character reveal
@@ -83,7 +72,7 @@ interface Message {
   animate?: boolean;
 }
 
-type Chunk = typeof CHUNK_POOL[0];
+interface Chunk { id: string; score: number; text: string }
 
 /* ================================================================
    CHAT OVERLAY — main export
@@ -115,7 +104,7 @@ export default function ChatOverlay({ onClose }: { onClose: () => void }) {
     return () => window.removeEventListener('keydown', handler);
   }, [onClose]);
 
-  const handleSend = useCallback(() => {
+  const handleSend = useCallback(async () => {
     if (!input.trim() || isThinking) return;
 
     const userMsg: Message = {
@@ -124,28 +113,75 @@ export default function ChatOverlay({ onClose }: { onClose: () => void }) {
       text: input.trim(),
       timestamp: new Date().toTimeString().slice(0, 8),
     };
+
     setMessages(prev => [...prev, userMsg]);
     setInput('');
     setIsThinking(true);
+    setActiveChunks([]);
 
-    /* Shuffle chunks to simulate new retrieval */
-    const shuffled = [...CHUNK_POOL].sort(() => Math.random() - 0.5);
-    setActiveChunks(shuffled.slice(0, 3 + Math.floor(Math.random() * 2)));
+    const aiMsgId = (Date.now() + 1).toString();
+    setMessages(prev => [...prev, {
+      id:        aiMsgId,
+      role:      'ai',
+      text:      '',
+      timestamp: new Date().toTimeString().slice(0, 8),
+      animate:   false,
+    }]);
 
-    setTimeout(() => {
-      const response = AI_RESPONSES[aiResponseIndex % AI_RESPONSES.length];
-      aiResponseIndex++;
-      const aiMsg: Message = {
-        id: (Date.now() + 1).toString(),
-        role: 'ai',
-        text: response,
-        timestamp: new Date().toTimeString().slice(0, 8),
-        animate: true,
-      };
-      setMessages(prev => [...prev, aiMsg]);
+    let fullText = '';
+
+    try {
+      const response = await fetch('/api/chat', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          message: userMsg.text,
+          conversationHistory: messages
+            .filter(m => m.role !== 'ai' || m.id !== 'init')
+            .map(m => ({ role: m.role === 'user' ? 'user' : 'assistant', content: m.text })),
+        }),
+      });
+
+      const reader = response.body!.getReader();
+      const decoder = new TextDecoder();
+
+      while (true) {
+        const { done, value } = await reader.read();
+        if (done) break;
+
+        const raw = decoder.decode(value);
+        const lines = raw.split('\n').filter(l => l.startsWith('data: '));
+
+        for (const line of lines) {
+          try {
+            const data = JSON.parse(line.slice(6));
+
+            if (data.chunks?.length) {
+              setActiveChunks(data.chunks);
+            }
+            if (data.text) {
+              fullText += data.text;
+              setMessages(prev => prev.map(m =>
+                m.id === aiMsgId ? { ...m, text: fullText } : m
+              ));
+            }
+            if (data.done) {
+              setIsThinking(false);
+            }
+          } catch {
+            /* ignore malformed SSE lines */
+          }
+        }
+      }
+    } catch {
+      setMessages(prev => prev.map(m =>
+        m.id === aiMsgId
+          ? { ...m, text: 'Backend connection error. Is the server running on port 8000?' }
+          : m
+      ));
       setIsThinking(false);
-    }, 1800 + Math.random() * 600);
-  }, [input, isThinking]);
+    }
+  }, [input, isThinking, messages]);
 
   return (
     <div
@@ -564,15 +600,15 @@ function ContextChunk({ chunk, rank }: { chunk: Chunk; rank: number }) {
             fontSize:      11,
             fontWeight:    500,
             letterSpacing: '0.04em',
-            color:         chunk.relevance >= 85
+            color:         chunk.score >= 85
               ? 'var(--accent-ocean)'
-              : chunk.relevance >= 70
+              : chunk.score >= 70
               ? 'var(--accent-teal)'
               : 'var(--text-muted)',
             flexShrink:    0,
           }}
         >
-          {chunk.relevance}%
+          {chunk.score}%
         </span>
       </div>
 
@@ -588,7 +624,7 @@ function ContextChunk({ chunk, rank }: { chunk: Chunk; rank: number }) {
         <div
           style={{
             height:       '100%',
-            width:        `${chunk.relevance}%`,
+            width:        `${chunk.score}%`,
             borderRadius: 2,
             background:   'var(--accent-ocean)',
             transition:   'width 0.55s cubic-bezier(0.4,0,0.2,1)',

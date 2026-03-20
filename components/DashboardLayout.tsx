@@ -121,7 +121,7 @@ export default function DashboardLayout({ children, title = 'FloatChat' }: Dashb
           display:         'flex',
           flexDirection:   'column',
           backgroundColor: 'var(--bg-sidebar)',
-          borderRight:     '1px solid rgba(255,255,255,0.07)',
+          borderRight:     '1px solid #CBD5E1',
           overflow:        'hidden',
           zIndex:          30,
         }}
@@ -525,8 +525,8 @@ function SidebarChatItem({
 
 function StatusChip({
   label,
-  bright,
-  dim,
+  bright: _bright,
+  dim: _dim,
   pulse,
 }: {
   label: string;
@@ -534,11 +534,6 @@ function StatusChip({
   dim?: boolean;
   pulse?: boolean;
 }) {
-  const color = dim
-    ? 'var(--text-dim)'
-    : bright
-    ? 'var(--accent-ocean)'
-    : 'var(--text-muted)';
 
   return (
     <div
@@ -546,8 +541,9 @@ function StatusChip({
       style={{
         fontFamily:    'var(--font-mono)',
         fontSize:      10,
+        fontWeight:    500,
         letterSpacing: '0.09em',
-        color,
+        color:         '#334155',
         padding:       '0 16px',
         whiteSpace:    'nowrap',
       }}

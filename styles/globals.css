@@ -9,32 +9,32 @@
    1. DESIGN TOKENS
    ---------------------------------------------------------------- */
 :root {
-  /* Backgrounds */
-  --bg-app:        #E8EEF4;
-  --bg-surface:    #F2F6FA;
-  --bg-sidebar:    #0F1923;
-  --bg-header:     #EDF1F6;
-  --bg-row-alt:    #EAF0F6;
-  --bg-input:      #E4ECF4;
+  /* Backgrounds — Oceanic palette */
+  --bg-app:        #F0F4F8;
+  --bg-surface:    #FFFFFF;
+  --bg-sidebar:    #0D1B2A;
+  --bg-header:     #F0F4F8;
+  --bg-row-alt:    #F8FAFC;
+  --bg-input:      #F0F4F8;
 
   /* Legacy aliases — keep old var() references from breaking */
-  --bg-void:       #E8EEF4;
-  --bg-deep:       #EDF1F6;
-  --bg-panel:      #F2F6FA;
+  --bg-void:       #F0F4F8;
+  --bg-deep:       #F0F4F8;
+  --bg-panel:      #FFFFFF;
 
   /* Borders */
-  --border-ui:     #CDD7E2;
+  --border-ui:     #CBD5E1;
   --border-focus:  #0B7EC8;
 
   /* Text */
-  --text-primary:  #0F1923;
-  --text-body:     #374151;
-  --text-muted:    #5A7085;
-  --text-dim:      #8FA3B4;
+  --text-primary:  #071018;
+  --text-body:     #0D2030;
+  --text-muted:    #1E4060;
+  --text-dim:      #2E5870;
 
   /* Sidebar text (on dark bg) */
   --text-sidebar:        #C8D6E8;
-  --text-sidebar-muted:  #4A6D8C;
+  --text-sidebar-muted:  #6A9AB8;
 
   /* Accents */
   --accent-ocean:  #0B7EC8;
@@ -57,10 +57,10 @@
   --sidebar-hover-bg:      rgba(255,255,255,0.05);
 
   /* Legacy border aliases */
-  --border-subtle: rgba(205,215,226,0.80);
-  --border-mid:    #CDD7E2;
-  --border-bright: #B8C6D4;
-  --border-data:   rgba(11,126,200,0.25);
+  --border-subtle: #CBD5E1;
+  --border-mid:    #CBD5E1;
+  --border-bright: #94A3B8;
+  --border-data:   rgba(11,126,200,0.30);
   --border-alert:  rgba(220,74,47,0.30);
 
   /* Fonts */
@@ -111,7 +111,7 @@ body {
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
   overflow-x: hidden;
-  background-color: var(--bg-app);
+  background-color: #F0F4F8;
 }
 
 /* ----------------------------------------------------------------
@@ -205,9 +205,9 @@ body {
    9. PANEL / CARD COMPONENTS
    ---------------------------------------------------------------- */
 .panel {
-  background:  var(--bg-surface);
-  border:      1px solid var(--border-ui);
-  box-shadow:  0 1px 4px rgba(0,0,0,0.06);
+  background:  #FFFFFF;
+  border:      1px solid #CBD5E1;
+  box-shadow:  0 1px 3px rgba(0,0,0,0.06);
 }
 
 .panel-bright {
@@ -323,7 +323,7 @@ body {
    ---------------------------------------------------------------- */
 .recharts-cartesian-grid-horizontal line,
 .recharts-cartesian-grid-vertical line {
-  stroke: #CDD7E2 !important;
+  stroke: #E8EEF4 !important;
 }
 .recharts-tooltip-cursor {
   stroke: rgba(11,126,200,0.20) !important;

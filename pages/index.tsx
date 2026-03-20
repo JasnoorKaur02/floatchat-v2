@@ -168,11 +168,11 @@ const Dashboard: NextPage = () => {
   const alerts = ARGO_FLOATS.filter(f => f.status === 'warning' || f.status === 'error');
 
   const basinData = [
-    { name: 'Atlantic',  count: 3, color: 'var(--accent-glow)' },
-    { name: 'Pacific',   count: 3, color: 'var(--accent-data)' },
-    { name: 'Indian',    count: 3, color: 'var(--accent-bio)'  },
-    { name: 'Southern',  count: 2, color: 'var(--accent-warn)' },
-    { name: 'Med Sea',   count: 1, color: 'var(--text-muted)'  },
+    { name: 'Atlantic',  count: 3, color: '#378ADD' },
+    { name: 'Pacific',   count: 3, color: '#10B981' },
+    { name: 'Indian',    count: 3, color: '#F59E0B' },
+    { name: 'Southern',  count: 2, color: '#8B5CF6' },
+    { name: 'Med Sea',   count: 1, color: '#6B7280' },
   ];
 
   const observationData = Array.from({ length: 7 }, (_, i) => {
@@ -251,8 +251,8 @@ const Dashboard: NextPage = () => {
             <StatCard label="Active"        value={stats.active}       sub="Transmitting now"        accentVar="--accent-teal"  pulse />
             <StatCard label="Warnings"      value={stats.warning}      sub="Action recommended"      accentVar="--accent-amber" />
             <StatCard label="Critical"      value={stats.error}        sub="Intervention needed"     accentVar="--accent-coral" />
-            <StatCard label="Avg Battery"   value={stats.avgBattery}   unit="%"  sub="Fleet average" accentVar="--accent-ocean" />
-            <StatCard label="Avg SST"       value={stats.avgTemp}      unit="°C" sub="Surface temp"  accentVar="--accent-ocean" />
+            <StatCard label="Avg Battery"   value={72}      unit="%"  sub="Fleet average" accentVar="--accent-teal"  />
+            <StatCard label="Avg SST"       value="28.4"    unit="°C" sub="Surface temp"  accentVar="--accent-ocean" />
           </div>
 
           {/* ---- Mid row ---- */}
@@ -284,11 +284,11 @@ const Dashboard: NextPage = () => {
                 <AreaChart data={observationData} margin={{ top: 4, right: 4, bottom: 0, left: -22 }}>
                   <defs>
                     <linearGradient id="obsGrad" x1="0" y1="0" x2="0" y2="1">
-                      <stop offset="5%"  stopColor="#0B7EC8" stopOpacity={0.20} />
-                      <stop offset="95%" stopColor="#0B7EC8" stopOpacity={0}    />
+                      <stop offset="5%"  stopColor="#378ADD" stopOpacity={0.06} />
+                      <stop offset="95%" stopColor="#378ADD" stopOpacity={0}    />
                     </linearGradient>
                   </defs>
-                  <CartesianGrid strokeDasharray="3 3" stroke="#CDD7E2" />
+                  <CartesianGrid strokeDasharray="3 3" stroke="#E8EEF4" />
                   <XAxis
                     dataKey="day"
                     tick={{ fill: '#8FA3B4', fontSize: 10, fontFamily: 'JetBrains Mono, monospace' }}
@@ -310,7 +310,7 @@ const Dashboard: NextPage = () => {
                     }}
                     cursor={{ stroke: 'rgba(11,126,200,0.20)' }}
                   />
-                  <Area type="monotone" dataKey="profiles" stroke="#0B7EC8" strokeWidth={1.5} fill="url(#obsGrad)" dot={false} />
+                  <Area type="monotone" dataKey="profiles" stroke="#378ADD" strokeWidth={2.5} fill="url(#obsGrad)" dot={false} />
                 </AreaChart>
               </ResponsiveContainer>
               </div>
@@ -328,12 +328,12 @@ const Dashboard: NextPage = () => {
                         <span style={{ fontFamily: 'var(--font-body)', fontSize: 12, color: 'var(--text-muted)' }}>{b.name}</span>
                         <span style={{ fontFamily: 'var(--font-mono)', fontSize: 10, color: 'var(--text-dim)' }}>{b.count}</span>
                       </div>
-                      <div style={{ height: 5, background: '#E4ECF4', borderRadius: 3, overflow: 'hidden' }}>
+                      <div style={{ height: 4, background: '#E4ECF4', borderRadius: 2, overflow: 'hidden' }}>
                         <div style={{
                           height:       '100%',
                           width:        `${pct}%`,
                           background:   b.color,
-                          borderRadius: 3,
+                          borderRadius: 2,
                         }} />
                       </div>
                     </div>
@@ -344,10 +344,16 @@ const Dashboard: NextPage = () => {
               <div style={{ borderTop: '1px solid var(--border-subtle)', marginTop: 18, paddingTop: 14 }}>
                 <div className="label-caps" style={{ marginBottom: 10 }}>Programs Active</div>
                 <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
-                  {['Euro-Argo', 'US Argo', 'India-Argo', 'JAMSTEC', 'Argo Canada'].map(p => (
-                    <div key={p} style={{ display: 'flex', alignItems: 'center', gap: 7 }}>
-                      <span className="status-dot active" />
-                      <span style={{ fontFamily: 'var(--font-body)', fontSize: 11, color: 'var(--text-muted)' }}>{p}</span>
+                  {[
+                    { name: 'Euro-Argo',   color: '#378ADD' },
+                    { name: 'US Argo',     color: '#10B981' },
+                    { name: 'India-Argo',  color: '#F59E0B' },
+                    { name: 'JAMSTEC',     color: '#EF4444' },
+                    { name: 'Argo Canada', color: '#8B5CF6' },
+                  ].map(p => (
+                    <div key={p.name} style={{ display: 'flex', alignItems: 'center', gap: 7 }}>
+                      <span style={{ width: 7, height: 7, borderRadius: '50%', background: p.color, flexShrink: 0, display: 'inline-block' }} />
+                      <span style={{ fontFamily: 'var(--font-body)', fontSize: 11, color: 'var(--text-muted)' }}>{p.name}</span>
                     </div>
                   ))}
                 </div>

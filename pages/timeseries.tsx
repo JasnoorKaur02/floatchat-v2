@@ -589,7 +589,7 @@ const TimeSeriesPage: NextPage = () => {
                   {/* ── Grid ── */}
                   <CartesianGrid
                     strokeDasharray="3 3"
-                    stroke="#CDD7E2"
+                    stroke="#E8EEF4"
                   />
 
                   {/* ── X axis — dates ── */}

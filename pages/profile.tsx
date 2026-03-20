@@ -30,9 +30,8 @@ interface TooltipContent {
 /* ================================================================
    CONSTANTS
    ================================================================ */
-const TEMP_COLOR = '#0B7EC8';   // --accent-ocean  blue
-const SAL_COLOR  = '#5B5FD6';   // --accent-depth  indigo
-const DATA_COLOR = '#0B7EC8';   // --accent-ocean  blue
+const TEMP_COLOR = '#E8593C';   // coral-red for temperature
+const SAL_COLOR  = '#7C3AED';   // purple for salinity
 
 /* ================================================================
    CUSTOM CROSSHAIR TOOLTIP
@@ -190,7 +189,7 @@ function ZoneLabel({
         textAnchor="end"
         fontFamily="Orbitron, sans-serif"
         fontSize={9}
-        fontWeight={300}
+        fontWeight={500}
         fill={color}
         style={{ letterSpacing: '0.20em' }}
       >
@@ -232,9 +231,10 @@ function FloatListItem({
 }) {
   const dotColor  = STATUS_COLOR[float.status] ?? '#4A6D8C';
   const tempColor =
-    float.temperature < 25 ? DATA_COLOR
-    : float.temperature <= 28 ? '#5DCAA5'
-    : TEMP_COLOR;
+    float.temperature < 5  ? '#378ADD'
+    : float.temperature < 15 ? '#10B981'
+    : float.temperature < 25 ? '#F59E0B'
+    : '#E8593C';
 
   return (
     <button
@@ -309,21 +309,31 @@ function FloatListItem({
 function StatPill({
   label,
   value,
-  color,
+  bg,
+  textColor,
 }: {
   label: string;
   value: string;
-  color: string;
+  bg: string;
+  textColor: string;
 }) {
   return (
-    <div style={{ display: 'flex', flexDirection: 'column', gap: 3 }}>
+    <div style={{
+      display:       'flex',
+      flexDirection: 'column',
+      gap:           3,
+      background:    bg,
+      borderRadius:  6,
+      padding:       '6px 12px',
+    }}>
       <span
         style={{
           fontFamily:    'var(--font-mono)',
           fontSize:      7,
           letterSpacing: '0.18em',
-          color:         'var(--text-dim)',
-          textTransform: 'uppercase',
+          color:         textColor,
+          textTransform: 'uppercase' as const,
+          opacity:       0.7,
         }}
       >
         {label}
@@ -333,7 +343,7 @@ function StatPill({
           fontFamily:    'var(--font-mono)',
           fontSize:      13,
           fontWeight:    500,
-          color,
+          color:         textColor,
           letterSpacing: '0.04em',
         }}
       >
@@ -560,13 +570,20 @@ const ProfilePage: NextPage = () => {
                 }}
               >
                 {/* ID */}
-                <div style={{ display: 'flex', flexDirection: 'column', gap: 3 }}>
+                <div style={{
+                  display:       'flex',
+                  flexDirection: 'column',
+                  gap:           3,
+                  background:    '#334155',
+                  borderRadius:  6,
+                  padding:       '6px 12px',
+                }}>
                   <span
                     style={{
                       fontFamily:    'var(--font-mono)',
                       fontSize:      7,
                       letterSpacing: '0.18em',
-                      color:         'var(--text-dim)',
+                      color:         'rgba(255,255,255,0.6)',
                       textTransform: 'uppercase',
                     }}
                   >
@@ -576,7 +593,7 @@ const ProfilePage: NextPage = () => {
                     style={{
                       fontFamily:    'var(--font-mono)',
                       fontSize:      12,
-                      color:         'var(--accent-ocean)',
+                      color:         '#FFFFFF',
                       letterSpacing: '0.06em',
                     }}
                   >
@@ -590,22 +607,26 @@ const ProfilePage: NextPage = () => {
                 <StatPill
                   label="Surface SST"
                   value={`${surface.temperature.toFixed(1)} °C`}
-                  color={TEMP_COLOR}
+                  bg="#FEF3C7"
+                  textColor="#D97706"
                 />
                 <StatPill
                   label="Thermocline Depth"
                   value={`${thermoclineDepth} m`}
-                  color={DATA_COLOR}
+                  bg="#D1FAE5"
+                  textColor="#059669"
                 />
                 <StatPill
                   label="1000 m Temp"
                   value={`${deepest.temperature.toFixed(1)} °C`}
-                  color="var(--text-muted)"
+                  bg="#EDE9FE"
+                  textColor="#7C3AED"
                 />
                 <StatPill
                   label="Surface Salinity"
                   value={`${surface.salinity.toFixed(2)} PSU`}
-                  color={SAL_COLOR}
+                  bg="#DBEAFE"
+                  textColor="#2563EB"
                 />
 
                 {/* Divider */}
@@ -641,14 +662,14 @@ const ProfilePage: NextPage = () => {
                     <ReferenceArea
                       y1={0}
                       y2={200}
-                      fill="rgba(55,138,221,0.035)"
+                      fill="rgba(59,130,246,0.04)"
                       stroke="none"
                       label={(props: unknown) => (
                         <ZoneLabel
                           viewBox={(props as { viewBox?: ZoneViewBox }).viewBox}
                           name="EPIPELAGIC"
                           sub="sunlight zone · 0 – 200 m"
-                          color="rgba(93,202,165,0.38)"
+                          color="rgba(93,202,165,0.65)"
                         />
                       )}
                     />
@@ -657,14 +678,14 @@ const ProfilePage: NextPage = () => {
                     <ReferenceArea
                       y1={200}
                       y2={1000}
-                      fill="rgba(55,138,221,0.025)"
+                      fill="rgba(124,58,237,0.05)"
                       stroke="none"
                       label={(props: unknown) => (
                         <ZoneLabel
                           viewBox={(props as { viewBox?: ZoneViewBox }).viewBox}
                           name="MESOPELAGIC"
                           sub="twilight zone · 200 – 1000 m"
-                          color="rgba(55,138,221,0.38)"
+                          color="rgba(55,138,221,0.65)"
                         />
                       )}
                     />
@@ -680,7 +701,7 @@ const ProfilePage: NextPage = () => {
                     {/* ── Grid ── */}
                     <CartesianGrid
                       strokeDasharray="3 3"
-                      stroke="#CDD7E2"
+                      stroke="#E8EEF4"
                       horizontal={false}
                     />
 
@@ -761,7 +782,7 @@ const ProfilePage: NextPage = () => {
                       dataKey="temperature"
                       type="monotone"
                       stroke={TEMP_COLOR}
-                      strokeWidth={2}
+                      strokeWidth={2.5}
                       dot={false}
                       activeDot={{
                         r:           4,

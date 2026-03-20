@@ -1,23 +1,28 @@
 import Groq from 'groq-sdk'
-import http from 'http'
 
 const groq = new Groq({ apiKey: process.env.GROQ_API_KEY })
 
-// Helper to call local backend
+// Helper to call local or remote backend
 function queryBackend(question) {
+  const BACKEND_URL = process.env.BACKEND_URL || 'http://localhost:8000'
+  const url = new URL('/query', BACKEND_URL)
+
   return new Promise((resolve, reject) => {
     const body = JSON.stringify({ question, n_results: 5 })
+    const isHttps = url.protocol === 'https:'
+    const lib = isHttps ? require('https') : require('http')
+
     const options = {
-      hostname: '127.0.0.1',
-      port: 8000,
-      path: '/query',
+      hostname: url.hostname,
+      port: url.port || (isHttps ? 443 : 80),
+      path: url.pathname,
       method: 'POST',
       headers: {
         'Content-Type': 'application/json',
         'Content-Length': Buffer.byteLength(body)
       }
     }
-    const req = http.request(options, (res) => {
+    const req = lib.request(options, (res) => {
       let data = ''
       res.on('data', chunk => data += chunk)
       res.on('end', () => {

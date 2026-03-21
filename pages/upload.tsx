@@ -703,16 +703,21 @@ const UploadPage: NextPage = () => {
                       {summary.profileCount}
                     </div>
                     <div style={{
-                      fontFamily:'var(--font-display)', fontWeight:300,
-                      fontSize:13, letterSpacing:'0.20em', textTransform:'uppercase',
-                      color:'var(--color-text-primary)', marginBottom:3,
+                      fontFamily:'var(--font-display)',
+                      fontSize:14,
+                      letterSpacing:'0.15em',
+                      color:'#000000',
+                      marginBottom:4,
+                      display:'block',
                     }}>
                       PROFILES SUCCESSFULLY PARSED
                     </div>
                     <div style={{
-                      fontFamily:'var(--font-display)', fontWeight:300,
-                      fontSize:9, letterSpacing:'0.22em', textTransform:'uppercase',
-                      color:'var(--color-text-primary)',
+                      fontFamily:'var(--font-display)',
+                      fontSize:11,
+                      letterSpacing:'0.18em',
+                      color:'#000000',
+                      display:'block',
                     }}>
                       AND EMBEDDED INTO CHROMADB
                     </div>

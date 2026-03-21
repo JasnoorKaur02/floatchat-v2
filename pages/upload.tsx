@@ -251,6 +251,10 @@ const UploadPage: NextPage = () => {
   const [simpleFetchResult, setSimpleFetchResult] = useState<Record<string, unknown> | null>(null);
   const [simpleFetchError,  setSimpleFetchError]  = useState('');
 
+  /* ── Bulk seed state ── */
+  const [seedLoading, setSeedLoading] = useState(false);
+  const [seedResult,  setSeedResult]  = useState('');
+
   /* ── File processing ── */
   const processFile = useCallback(async (file: File) => {
     const parsed = await parseUpload(file);
@@ -394,6 +398,21 @@ const UploadPage: NextPage = () => {
     if (i === 2) return `Validating ${s.rowCount.toLocaleString()} data points — coordinate bounds, depth ranges, null checks`;
     if (i === 3) return `Embedding ${s.profileCount} depth profiles into ChromaDB vector store (dim=1536)…`;
     return 'Finalising indices and building float metadata cache';
+  };
+
+  /* ── Bulk seed handler ── */
+  const handleSeed = async () => {
+    setSeedLoading(true);
+    setSeedResult('');
+    try {
+      const res = await fetch('/api/seed-indian-ocean');
+      const data = await res.json();
+      setSeedResult(data.message || 'Seeding started in background!');
+    } catch {
+      setSeedResult('Error starting seed — check if backend is running');
+    } finally {
+      setSeedLoading(false);
+    }
   };
 
   /* ── Simple GDAC fetch handler ── */
@@ -1180,6 +1199,70 @@ const UploadPage: NextPage = () => {
                   </div>
                 </div>
               )}
+            </div>
+          )}
+        </div>
+
+        {/* ════════════════════════════════════════════════════════
+            SEED INDIAN OCEAN DATABASE
+            ════════════════════════════════════════════════════════ */}
+        <div className="panel" style={{ borderRadius:8, padding:'20px 24px' }}>
+          <h3 style={{
+            fontFamily:'var(--font-display)', fontSize:11, fontWeight:300,
+            letterSpacing:'0.18em', color:'var(--text-primary)',
+            textTransform:'uppercase', margin:'0 0 4px',
+          }}>
+            SEED INDIAN OCEAN DATABASE
+          </h3>
+          <p style={{
+            fontFamily:'var(--font-body)', fontSize:12,
+            color:'var(--text-muted)', margin:'0 0 18px', fontWeight:300,
+          }}>
+            Auto-fetch 30+ real Indian Ocean floats into ChromaDB
+          </p>
+
+          <button
+            onClick={handleSeed}
+            disabled={seedLoading}
+            style={{
+              fontFamily:    'var(--font-mono)',
+              fontSize:      10,
+              letterSpacing: '0.14em',
+              padding:       '9px 22px',
+              borderRadius:  5,
+              border:        '1px solid rgba(11,126,200,0.35)',
+              background:    seedLoading ? 'transparent' : 'rgba(11,126,200,0.08)',
+              color:         seedLoading ? 'var(--text-dim)' : 'var(--accent-ocean)',
+              cursor:        seedLoading ? 'not-allowed' : 'pointer',
+              transition:    'all 150ms',
+            }}
+            onMouseEnter={e => { if (!seedLoading) e.currentTarget.style.background = 'rgba(11,126,200,0.14)'; }}
+            onMouseLeave={e => { if (!seedLoading) e.currentTarget.style.background = 'rgba(11,126,200,0.08)'; }}
+          >
+            {seedLoading ? 'SEEDING...' : 'START BULK SEED'}
+          </button>
+
+          <p style={{
+            fontFamily:'var(--font-mono)', fontSize:9,
+            letterSpacing:'0.08em', color:'var(--text-dim)',
+            margin:'10px 0 0',
+          }}>
+            This runs in background on the server — takes 5-10 minutes
+          </p>
+
+          {seedResult && (
+            <div style={{
+              marginTop:    14,
+              padding:      '10px 14px',
+              borderRadius: 6,
+              background:   'rgba(11,126,200,0.08)',
+              border:       '1px solid rgba(11,126,200,0.25)',
+              fontFamily:   'var(--font-mono)',
+              fontSize:     11,
+              color:        'var(--accent-ocean)',
+              letterSpacing:'0.04em',
+            }}>
+              {seedResult}
             </div>
           )}
         </div>

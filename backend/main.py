@@ -18,7 +18,7 @@ import chromadb
 import httpx
 import numpy as np
 import xarray as xr
-from fastapi import FastAPI, File, HTTPException, Request, UploadFile
+from fastapi import FastAPI, File, HTTPException, Request, UploadFile, BackgroundTasks
 from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel
 from chromadb.utils import embedding_functions
@@ -630,3 +630,59 @@ async def query(req: QueryRequest) -> dict:
         "results": top5,
         "total_candidates": len(results),
     }
+@app.get("/seed-indian-ocean")
+async def seed_indian_ocean(background_tasks: BackgroundTasks):
+    async def run_seeder():
+        import httpx
+        print("Discovering Indian Ocean floats from Argovis...")
+        discovered_ids = []
+        try:
+            async with httpx.AsyncClient(timeout=30) as client:
+                url = "https://argovis-api.colorado.edu/platforms"
+                params = {"polygon": [[20,-60],[120,-60],[120,30],[20,30],[20,-60]]}
+                response = await client.get(url, params=params)
+                if response.status_code == 200:
+                    platforms = response.json()
+                    for platform in platforms[:50]:
+                        wmo = platform.get("platform_id") or platform.get("_id") if isinstance(platform, dict) else str(platform)
+                        if wmo:
+                            discovered_ids.append(str(wmo))
+                    print(f"Discovered {len(discovered_ids)} floats")
+        except Exception as e:
+            print(f"Argovis failed: {e}")
+
+        total = 0
+        for wmo_id in discovered_ids:
+            try:
+                data = await fetch_gdac_data(wmo_id)
+                if data and data.get("profiles"):
+                    profiles = data["profiles"]
+                    documents, ids, metadatas = [], [], []
+                    for p in profiles:
+                        wmo_clean = str(p.get("wmo", wmo_id)).replace("b'","").replace("'","").strip()
+                        doc = f"Float WMO-{wmo_clean} at {p['lat']:.2f}N {p['lon']:.2f}E on {p['date'][:10]}: surface temp {p['temp_surface']:.1f}C, salinity {p['psal_surface']:.2f} PSU."
+                        documents.append(doc)
+                        ids.append(f"{wmo_clean}_{p['date'][:10]}_{p['profile']}")
+                        metadatas.append({
+                            "floatId": f"WMO-{wmo_clean}",
+                            "lat": str(p["lat"]),
+                            "lon": str(p["lon"]),
+                            "date": p["date"][:10],
+                            "temp": str(p["temp_surface"]),
+                            "salinity": str(p["psal_surface"]),
+                        })
+                    for i in range(0, len(documents), 50):
+                        argo_profiles.upsert(
+                            documents=documents[i:i+50],
+                            ids=ids[i:i+50],
+                            metadatas=metadatas[i:i+50]
+                        )
+                    total += len(profiles)
+                    print(f"Seeded WMO-{wmo_id}: {len(profiles)} profiles")
+                await asyncio.sleep(1)
+            except Exception as e:
+                print(f"Failed WMO-{wmo_id}: {e}")
+        print(f"Done! {total} total profiles embedded")
+
+    background_tasks.add_task(run_seeder)
+    return {"status": "seeding_started", "message": f"Discovering and fetching real Indian Ocean floats dynamically from Argovis API"}

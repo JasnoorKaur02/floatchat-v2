@@ -487,3 +487,116 @@ async def query(req: QueryRequest) -> dict:
         "results": top5,
         "total_candidates": len(results),
     }
+
+
+# ---------------------------------------------------------------------------
+# Float data endpoints — used by frontend pages
+# ---------------------------------------------------------------------------
+
+@app.get("/floats")
+async def get_floats() -> list:
+    """
+    Return all unique floats from argo_profiles with their latest observation.
+    Each entry: floatId, lat, lon, temp, salinity, depth, date, region, program
+    """
+    if col_profiles.count() == 0:
+        return []
+
+    results = col_profiles.get(include=["metadatas"])
+    if not results["metadatas"]:
+        return []
+
+    # Group metadata records by floatId
+    float_records: dict = {}
+    for meta in results["metadatas"]:
+        fid = meta.get("floatId", "")
+        if not fid:
+            continue
+        if fid not in float_records:
+            float_records[fid] = []
+        float_records[fid].append(meta)
+
+    floats = []
+    for fid, records in float_records.items():
+        # Pick the record with the latest date
+        latest = max(records, key=lambda r: r.get("date", ""))
+        floats.append({
+            "floatId":  fid,
+            "lat":      _safe_float(latest.get("lat", 0)),
+            "lon":      _safe_float(latest.get("lon", 0)),
+            "temp":     _safe_float(latest.get("temp", 0)),
+            "salinity": _safe_float(latest.get("salinity", 0)),
+            "depth":    _safe_float(latest.get("depth", 0)),
+            "date":     latest.get("date", ""),
+            "region":   latest.get("region", ""),
+            "program":  latest.get("program", ""),
+        })
+
+    return floats
+
+
+@app.get("/float/{wmo_id}/profile")
+async def get_float_profile_data(wmo_id: str) -> dict:
+    """
+    Return all depth-level records for a specific float, sorted by depth.
+    Each entry: depth, temp, salinity
+    If the float only has surface data, depths list will have 1 entry.
+    """
+    if col_profiles.count() == 0:
+        return {"floatId": wmo_id, "depths": []}
+
+    results = col_profiles.get(
+        where={"floatId": wmo_id},
+        include=["metadatas"],
+    )
+
+    if not results["metadatas"]:
+        return {"floatId": wmo_id, "depths": []}
+
+    depths = []
+    for meta in results["metadatas"]:
+        depths.append({
+            "depth":    _safe_float(meta.get("depth", 0)),
+            "temp":     _safe_float(meta.get("temp", 0)),
+            "salinity": _safe_float(meta.get("salinity", 0)),
+        })
+
+    depths.sort(key=lambda x: x["depth"])
+    return {"floatId": wmo_id, "depths": depths}
+
+
+@app.get("/float/{wmo_id}/timeseries")
+async def get_float_timeseries_data(wmo_id: str) -> dict:
+    """
+    Return all profile records for a specific float sorted by date.
+    Each entry: date, lat, lon, temp_surface, salinity_surface
+    """
+    if col_profiles.count() == 0:
+        return {"floatId": wmo_id, "series": []}
+
+    results = col_profiles.get(
+        where={"floatId": wmo_id},
+        include=["metadatas"],
+    )
+
+    if not results["metadatas"]:
+        return {"floatId": wmo_id, "series": []}
+
+    series = []
+    for meta in results["metadatas"]:
+        series.append({
+            "date":             meta.get("date", ""),
+            "lat":              _safe_float(meta.get("lat", 0)),
+            "lon":              _safe_float(meta.get("lon", 0)),
+            "temp_surface":     _safe_float(meta.get("temp", 0)),
+            "salinity_surface": _safe_float(meta.get("salinity", 0)),
+        })
+
+    series.sort(key=lambda x: x["date"])
+    return {"floatId": wmo_id, "series": series}
+
+
+@app.get("/profiles/all")
+async def get_profiles_all() -> list:
+    """Summary of all floats — same as /floats."""
+    return await get_floats()

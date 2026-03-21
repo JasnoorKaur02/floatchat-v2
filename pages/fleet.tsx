@@ -2,7 +2,42 @@ import React, { useState, useMemo, useEffect, useRef } from 'react';
 import type { NextPage } from 'next';
 import Head from 'next/head';
 import DashboardLayout from '@/components/DashboardLayout';
-import { ARGO_FLOATS, fleetStats, type ArgoFloat, type FloatStatus } from '@/data/floats';
+import type { ArgoFloat, FloatStatus } from '@/data/floats';
+
+/* ================================================================
+   API FLOAT TYPE
+   ================================================================ */
+interface ApiFloat {
+  floatId: string;
+  lat: number;
+  lon: number;
+  temp: number;
+  salinity: number;
+  depth: number;
+  date: string;
+  region: string;
+  program: string;
+}
+
+function apiToArgoFloat(f: ApiFloat): ArgoFloat {
+  return {
+    id:          f.floatId,
+    name:        f.region || f.floatId,
+    lat:         f.lat,
+    lon:         f.lon,
+    status:      'active' as FloatStatus,
+    depth:       f.depth,
+    temperature: f.temp,
+    salinity:    f.salinity,
+    pressure:    0,
+    oxygen:      0,
+    battery:     0,
+    lastSeen:    f.date ? f.date + 'T12:00:00Z' : new Date().toISOString(),
+    cycleNumber: 0,
+    program:     f.program || '',
+    country:     '',
+  };
+}
 
 /* ================================================================
    COLUMN DEFINITION
@@ -368,23 +403,39 @@ const FleetPage: NextPage = () => {
   const [query,    setQuery]    = useState('');
   const [sortKey,  setSortKey]  = useState<SortKey>('id');
   const [sortDir,  setSortDir]  = useState<SortDir>('asc');
+  const [allFloats, setAllFloats] = useState<ArgoFloat[]>([]);
+  const [loading,   setLoading]   = useState(true);
 
-  const globalStats = useMemo(() => fleetStats(ARGO_FLOATS), []);
+  useEffect(() => {
+    fetch('/api/floats')
+      .then(r => r.json())
+      .then(data => {
+        setAllFloats(Array.isArray(data) ? data.map(apiToArgoFloat) : []);
+        setLoading(false);
+      })
+      .catch(() => setLoading(false));
+  }, []);
+
+  const globalStats = useMemo(() => {
+    const active  = allFloats.filter(f => f.status === 'active').length;
+    const warning = allFloats.filter(f => f.status === 'warning').length;
+    const error   = allFloats.filter(f => f.status === 'error').length;
+    return { total: allFloats.length, active, warning, error };
+  }, [allFloats]);
 
   // ── Filter ──────────────────────────────────────────────────────
   const filtered = useMemo(() => {
     const q = query.trim().toLowerCase();
-    if (!q) return ARGO_FLOATS;
-    return ARGO_FLOATS.filter(f =>
+    if (!q) return allFloats;
+    return allFloats.filter(f =>
       f.id.toLowerCase().includes(q)          ||
       f.name.toLowerCase().includes(q)        ||
       f.status.toLowerCase().includes(q)      ||
       f.program.toLowerCase().includes(q)     ||
-      f.country.toLowerCase().includes(q)     ||
       f.lat.toFixed(2).includes(q)            ||
       f.lon.toFixed(2).includes(q),
     );
-  }, [query]);
+  }, [query, allFloats]);
 
   // ── Sort ───────────────────────────────────────────────────────
   const rows = useMemo(
@@ -401,12 +452,12 @@ const FleetPage: NextPage = () => {
     }
   }
 
-  const avgSST = parseFloat(
-    (ARGO_FLOATS.reduce((s, f) => s + f.temperature, 0) / ARGO_FLOATS.length).toFixed(1),
-  );
-  const avgSal = parseFloat(
-    (ARGO_FLOATS.reduce((s, f) => s + f.salinity, 0)    / ARGO_FLOATS.length).toFixed(2),
-  );
+  const avgSST = allFloats.length > 0
+    ? parseFloat((allFloats.reduce((s, f) => s + f.temperature, 0) / allFloats.length).toFixed(1))
+    : 0;
+  const avgSal = allFloats.length > 0
+    ? parseFloat((allFloats.reduce((s, f) => s + f.salinity, 0) / allFloats.length).toFixed(2))
+    : 0;
 
   return (
     <>
@@ -449,7 +500,7 @@ const FleetPage: NextPage = () => {
                 fontWeight: 300,
               }}
             >
-              ARGO fleet registry · sortable &amp; searchable · {ARGO_FLOATS.length} instruments
+              ARGO fleet registry · sortable &amp; searchable · {allFloats.length} instruments
             </p>
           </div>
 
@@ -516,7 +567,7 @@ const FleetPage: NextPage = () => {
                 whiteSpace:    'nowrap',
               }}
             >
-              {rows.length} / {ARGO_FLOATS.length} records
+              {rows.length} / {allFloats.length} records
             </span>
 
             {/* Spacer */}
@@ -524,7 +575,7 @@ const FleetPage: NextPage = () => {
 
             {/* Status filter chips */}
             {(['active', 'warning', 'error', 'idle'] as FloatStatus[]).map(s => {
-              const n = ARGO_FLOATS.filter(f => f.status === s).length;
+              const n = allFloats.filter(f => f.status === s).length;
               const c = STATUS_CFG[s];
               return (
                 <div
@@ -857,7 +908,7 @@ const FleetPage: NextPage = () => {
                   color:         'var(--text-dim)',
                 }}
               >
-                Showing {rows.length} of {ARGO_FLOATS.length} floats
+                Showing {rows.length} of {allFloats.length} floats
                 {query && ` · filtered by "${query}"`}
               </span>
               <span
@@ -879,11 +930,11 @@ const FleetPage: NextPage = () => {
               label="Active Floats"
               target={globalStats.active}
               color="#5DCAA5"
-              sub={`of ${ARGO_FLOATS.length} total`}
+              sub={`of ${allFloats.length} total`}
             />
             <KPICard
               label="Total Records"
-              target={ARGO_FLOATS.length}
+              target={allFloats.length}
               color="#378ADD"
               sub="instruments in fleet"
             />

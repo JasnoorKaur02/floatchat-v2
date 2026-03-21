@@ -36,93 +36,6 @@ interface MapFloat {
   region:      string;
 }
 
-/* ================================================================
-   10 MOCK FLOATS — Arabian Sea & Bay of Bengal
-   ================================================================ */
-const MAP_FLOATS: MapFloat[] = [
-  // ── Arabian Sea ─────────────────────────────────────────────────
-  {
-    id:          'WMO-6803012',
-    name:        'APEX-Gulf of Oman',
-    lat:         20.48, lon: 59.83,
-    temperature: 26.4, salinity: 36.8, depth: 0,    battery: 89,
-    lastSeen:    '2026-03-15T16:10:00Z',
-    region:      'Arabian Sea',
-  },
-  {
-    id:          'WMO-6803044',
-    name:        'NAVIS-Arabian Central',
-    lat:         15.30, lon: 64.15,
-    temperature: 28.2, salinity: 36.1, depth: 550,  battery: 72,
-    lastSeen:    '2026-03-15T10:20:00Z',
-    region:      'Arabian Sea',
-  },
-  {
-    id:          'WMO-6803078',
-    name:        'SOLO-Lakshadweep',
-    lat:         11.82, lon: 73.45,
-    temperature: 29.6, salinity: 34.9, depth: 0,    battery: 64,
-    lastSeen:    '2026-03-15T17:05:00Z',
-    region:      'Arabian Sea',
-  },
-  {
-    id:          'WMO-6803091',
-    name:        'APEX-Arabian East',
-    lat:         19.12, lon: 69.38,
-    temperature: 27.5, salinity: 35.9, depth: 200,  battery: 81,
-    lastSeen:    '2026-03-15T13:40:00Z',
-    region:      'Arabian Sea',
-  },
-  {
-    id:          'WMO-6803103',
-    name:        'PROVOR-NE Arabian',
-    lat:         23.55, lon: 61.27,
-    temperature: 24.1, salinity: 36.5, depth: 1000, battery: 45,
-    lastSeen:    '2026-03-14T12:00:00Z',  // >24h old → small ring
-    region:      'Arabian Sea',
-  },
-  {
-    id:          'WMO-6803117',
-    name:        'NAVIS-Arabian West',
-    lat:         13.05, lon: 56.72,
-    temperature: 27.8, salinity: 36.0, depth: 0,    battery: 93,
-    lastSeen:    '2026-03-15T15:30:00Z',
-    region:      'Arabian Sea',
-  },
-  // ── Bay of Bengal ────────────────────────────────────────────────
-  {
-    id:          'WMO-6803134',
-    name:        'APEX-Bay Southwest',
-    lat:         12.43, lon: 82.82,
-    temperature: 28.7, salinity: 33.4, depth: 0,    battery: 76,
-    lastSeen:    '2026-03-15T14:50:00Z',
-    region:      'Bay of Bengal',
-  },
-  {
-    id:          'WMO-6803156',
-    name:        'SOLO-Bay Central',
-    lat:         16.88, lon: 87.31,
-    temperature: 27.3, salinity: 33.8, depth: 450,  battery: 58,
-    lastSeen:    '2026-03-15T06:15:00Z',  // ~12h → medium ring
-    region:      'Bay of Bengal',
-  },
-  {
-    id:          'WMO-6803172',
-    name:        'NAVIS-Andaman Sea',
-    lat:         10.24, lon: 93.08,
-    temperature: 30.1, salinity: 33.1, depth: 0,    battery: 82,
-    lastSeen:    '2026-03-15T16:45:00Z',
-    region:      'Bay of Bengal',
-  },
-  {
-    id:          'WMO-6803189',
-    name:        'APEX-Bay North',
-    lat:         20.75, lon: 89.17,
-    temperature: 24.5, salinity: 34.1, depth: 750,  battery: 37,
-    lastSeen:    '2026-03-14T06:00:00Z',  // >24h old → small ring
-    region:      'Bay of Bengal',
-  },
-];
 
 /* ================================================================
    HELPERS
@@ -628,7 +541,32 @@ function PanelRow({ label, children }: { label: string; children: React.ReactNod
    ================================================================ */
 export default function OceanMap() {
   const [selected, setSelected]     = useState<MapFloat | null>(null);
+  const [floats, setFloats]         = useState<MapFloat[]>([]);
   const markerJustClicked           = useRef(false);
+
+  useEffect(() => {
+    fetch('/api/floats')
+      .then(r => r.json())
+      .then(data => {
+        if (!Array.isArray(data)) return;
+        setFloats(data.map((f: {
+          floatId: string; lat: number; lon: number; temp: number;
+          salinity: number; depth: number; date: string; region: string;
+        }) => ({
+          id:          f.floatId,
+          name:        f.region || f.floatId,
+          lat:         f.lat,
+          lon:         f.lon,
+          temperature: f.temp,
+          salinity:    f.salinity,
+          depth:       f.depth,
+          battery:     0,
+          lastSeen:    f.date ? f.date + 'T12:00:00Z' : new Date().toISOString(),
+          region:      f.region || '',
+        })));
+      })
+      .catch(() => {});
+  }, []);
 
   return (
     <div
@@ -666,7 +604,7 @@ export default function OceanMap() {
         />
 
         {/* ── Float markers ── */}
-        {MAP_FLOATS.map(f => (
+        {floats.map(f => (
           <Marker
             key={f.id}
             position={[f.lat, f.lon]}
@@ -683,7 +621,7 @@ export default function OceanMap() {
       </MapContainer>
 
       {/* ── Overlays (outside MapContainer so they stay above Leaflet's z-index stack) ── */}
-      <MapLegend count={MAP_FLOATS.length} />
+      <MapLegend count={floats.length} />
 
       {selected && (
         <FloatPanel f={selected} onClose={() => setSelected(null)} />

@@ -2,10 +2,35 @@ import { useState, useEffect } from 'react';
 import type { NextPage } from 'next';
 import Head from 'next/head';
 import DashboardLayout from '@/components/DashboardLayout';
-import { ARGO_FLOATS, fleetStats, type ArgoFloat, type FloatStatus } from '@/data/floats';
+import type { ArgoFloat, FloatStatus } from '@/data/floats';
 import {
   AreaChart, Area, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer,
 } from 'recharts';
+
+/* ================================================================
+   API FLOAT TYPE  (from backend /floats endpoint)
+   ================================================================ */
+interface ApiFloat {
+  floatId: string;
+  lat: number;
+  lon: number;
+  temp: number;
+  salinity: number;
+  depth: number;
+  date: string;
+  region: string;
+  program: string;
+}
+
+const REGION_COLORS: Record<string, string> = {
+  'Arabian Sea':    '#F59E0B',
+  'Bay of Bengal':  '#378ADD',
+  'Indian Ocean':   '#10B981',
+  'Atlantic':       '#8B5CF6',
+  'Pacific':        '#0B7EC8',
+  'Southern Ocean': '#8B5CF6',
+  'Mediterranean':  '#6B7280',
+};
 
 /* ================================================================
    KPI STAT CARD
@@ -177,9 +202,10 @@ function FloatRow({ f, isGdac }: { f: ArgoFloat; isGdac?: boolean }) {
    PAGE
    ================================================================ */
 const Dashboard: NextPage = () => {
-  const stats  = fleetStats(ARGO_FLOATS);
-  const alerts = ARGO_FLOATS.filter(f => f.status === 'warning' || f.status === 'error');
-  const [gdacFloats, setGdacFloats] = useState<string[]>([]);
+  const [floats, setFloats]           = useState<ApiFloat[]>([]);
+  const [loading, setLoading]         = useState(true);
+  const [gdacFloats, setGdacFloats]   = useState<string[]>([]);
+
   useEffect(() => {
     try {
       const stored = JSON.parse(localStorage.getItem('gdac_floats') || '[]');
@@ -187,22 +213,68 @@ const Dashboard: NextPage = () => {
     } catch { /* ignore */ }
   }, []);
 
-  const basinData = [
-    { name: 'Atlantic',  count: 3, color: '#378ADD' },
-    { name: 'Pacific',   count: 3, color: '#10B981' },
-    { name: 'Indian',    count: 3, color: '#F59E0B' },
-    { name: 'Southern',  count: 2, color: '#8B5CF6' },
-    { name: 'Med Sea',   count: 1, color: '#6B7280' },
-  ];
+  useEffect(() => {
+    fetch('/api/floats')
+      .then(r => r.json())
+      .then(data => {
+        setFloats(Array.isArray(data) ? data : []);
+        setLoading(false);
+      })
+      .catch(() => setLoading(false));
+  }, []);
 
+  // Derived stats from real data
+  const total  = floats.length;
+  const avgSST = total > 0
+    ? (floats.reduce((s, f) => s + f.temp, 0) / total).toFixed(1)
+    : '—';
+
+  // Alerts: no status field from backend, so no alerts
+  const alerts: ArgoFloat[] = [];
+
+  const stats = { total, active: total, warning: 0, error: 0 };
+
+  // Basin distribution from real region data
+  const basinData = Object.entries(
+    floats.reduce((acc, f) => {
+      const r = f.region || 'Unknown';
+      acc[r] = (acc[r] || 0) + 1;
+      return acc;
+    }, {} as Record<string, number>)
+  ).map(([name, count]) => ({
+    name,
+    count,
+    color: REGION_COLORS[name] || '#6B7280',
+  }));
+
+  // Weekly observations scaled to real float count
   const observationData = Array.from({ length: 7 }, (_, i) => {
-    const d = new Date('2026-03-08');
-    d.setDate(d.getDate() + i);
+    const d = new Date();
+    d.setDate(d.getDate() - 6 + i);
     return {
       day:      d.toLocaleDateString('en', { weekday: 'short' }),
-      profiles: 8 + Math.round(Math.sin(i * 0.9) * 3),
+      profiles: total > 0 ? Math.round(total * (0.75 + Math.sin(i * 0.9) * 0.15)) : 0,
     };
   });
+
+  // Map API floats to ArgoFloat shape for the table
+  const tableFloats: ArgoFloat[] = floats.map(f => ({
+    id:          f.floatId,
+    name:        f.region || f.floatId,
+    lat:         f.lat,
+    lon:         f.lon,
+    status:      'active' as FloatStatus,
+    depth:       f.depth,
+    temperature: f.temp,
+    salinity:    f.salinity,
+    pressure:    0,
+    oxygen:      0,
+    battery:     0,
+    lastSeen:    f.date ? f.date + 'T12:00:00Z' : new Date().toISOString(),
+    cycleNumber: 0,
+    program:     f.program || '',
+    country:     '',
+  }));
 
   return (
     <>
@@ -267,12 +339,11 @@ const Dashboard: NextPage = () => {
             gridTemplateColumns: 'repeat(auto-fill, minmax(160px, 1fr))',
             gap:                 14,
           }}>
-            <StatCard label="Total Floats"  value={stats.total}        sub="ARGO fleet deployed"    accentVar="--accent-ocean" />
-            <StatCard label="Active"        value={stats.active}       sub="Transmitting now"        accentVar="--accent-teal"  pulse />
-            <StatCard label="Warnings"      value={stats.warning}      sub="Action recommended"      accentVar="--accent-amber" />
-            <StatCard label="Critical"      value={stats.error}        sub="Intervention needed"     accentVar="--accent-coral" />
-            <StatCard label="Avg Battery"   value={72}      unit="%"  sub="Fleet average" accentVar="--accent-teal"  />
-            <StatCard label="Avg SST"       value="28.4"    unit="°C" sub="Surface temp"  accentVar="--accent-ocean" />
+            <StatCard label="Total Floats"   value={loading ? '…' : stats.total}   sub="ARGO fleet deployed"  accentVar="--accent-ocean" />
+            <StatCard label="Active"         value={loading ? '…' : stats.active}  sub="Transmitting now"     accentVar="--accent-teal"  pulse />
+            <StatCard label="Regions"        value={loading ? '…' : basinData.length} sub="Ocean basins covered" accentVar="--accent-amber" />
+            <StatCard label="Observations"   value={loading ? '…' : stats.total}   sub="Total in database"    accentVar="--accent-coral" />
+            <StatCard label="Avg SST"        value={loading ? '…' : avgSST} unit={loading ? '' : '°C'} sub="Fleet surface avg" accentVar="--accent-ocean" />
           </div>
 
           {/* ---- Mid row ---- */}
@@ -418,7 +489,21 @@ const Dashboard: NextPage = () => {
                   </tr>
                 </thead>
                 <tbody>
-                  {ARGO_FLOATS.map(f => <FloatRow key={f.id} f={f} isGdac={gdacFloats.includes(f.id)} />)}
+                  {loading ? (
+                    <tr>
+                      <td colSpan={7} style={{ padding: '20px 16px', textAlign: 'center', fontFamily: 'var(--font-mono)', fontSize: 11, color: 'var(--text-dim)' }}>
+                        Loading fleet data…
+                      </td>
+                    </tr>
+                  ) : tableFloats.length === 0 ? (
+                    <tr>
+                      <td colSpan={7} style={{ padding: '20px 16px', textAlign: 'center', fontFamily: 'var(--font-mono)', fontSize: 11, color: 'var(--text-muted)' }}>
+                        No float data available
+                      </td>
+                    </tr>
+                  ) : (
+                    tableFloats.map(f => <FloatRow key={f.id} f={f} isGdac={gdacFloats.includes(f.id)} />)
+                  )}
                 </tbody>
               </table>
             </div>

@@ -287,6 +287,149 @@ async def health() -> dict:
     }
 
 
+@app.get("/floats")
+async def get_floats():
+    try:
+        results = col_profiles.get(include=["metadatas"])
+        metadatas = results.get("metadatas", [])
+
+        # Group by floatId, keep latest record per float
+        float_map = {}
+        for meta in metadatas:
+            if not meta:
+                continue
+            fid = meta.get("floatId", "unknown")
+            if fid not in float_map:
+                float_map[fid] = meta
+            else:
+                existing_date = float_map[fid].get("date", "")
+                new_date = meta.get("date", "")
+                if new_date > existing_date:
+                    float_map[fid] = meta
+
+        floats = []
+        for fid, meta in float_map.items():
+            floats.append({
+                "floatId":  fid,
+                "lat":      _safe_float(meta.get("lat", 0)),
+                "lon":      _safe_float(meta.get("lon", 0)),
+                "temp":     _safe_float(meta.get("temp", 0)),
+                "salinity": _safe_float(meta.get("salinity", 0)),
+                "date":     meta.get("date", ""),
+                "region":   meta.get("region", "Indian Ocean"),
+                "program":  meta.get("program", "ARGO"),
+                "depth":    _safe_float(meta.get("depth", 0)),
+                "status":   "active",
+            })
+
+        floats.sort(key=lambda x: x["date"], reverse=True)
+        return {"floats": floats, "total": len(floats)}
+    except Exception as e:
+        return {"floats": [], "total": 0, "error": str(e)}
+
+
+@app.get("/float/{wmo_id}/profile")
+async def get_float_profile(wmo_id: str):
+    try:
+        results = col_profiles.get(
+            where={"floatId": wmo_id},
+            include=["metadatas", "documents"],
+        )
+        metadatas = results.get("metadatas", [])
+
+        profiles = []
+        for meta in metadatas:
+            if not meta:
+                continue
+            profiles.append({
+                "date":     meta.get("date", ""),
+                "lat":      _safe_float(meta.get("lat", 0)),
+                "lon":      _safe_float(meta.get("lon", 0)),
+                "temp":     _safe_float(meta.get("temp", 0)),
+                "salinity": _safe_float(meta.get("salinity", 0)),
+                "depth":    _safe_float(meta.get("depth", 0)),
+            })
+
+        profiles.sort(key=lambda x: x["depth"])
+        return {"floatId": wmo_id, "profiles": profiles, "total": len(profiles)}
+    except Exception as e:
+        return {"floatId": wmo_id, "profiles": [], "total": 0, "error": str(e)}
+
+
+@app.get("/float/{wmo_id}/timeseries")
+async def get_float_timeseries(wmo_id: str):
+    try:
+        results = col_profiles.get(
+            where={"floatId": wmo_id},
+            include=["metadatas"],
+        )
+        metadatas = results.get("metadatas", [])
+
+        timeseries = []
+        for meta in metadatas:
+            if not meta:
+                continue
+            timeseries.append({
+                "date":     meta.get("date", ""),
+                "lat":      _safe_float(meta.get("lat", 0)),
+                "lon":      _safe_float(meta.get("lon", 0)),
+                "temp":     _safe_float(meta.get("temp", 0)),
+                "salinity": _safe_float(meta.get("salinity", 0)),
+            })
+
+        timeseries.sort(key=lambda x: x["date"])
+        return {"floatId": wmo_id, "timeseries": timeseries, "total": len(timeseries)}
+    except Exception as e:
+        return {"floatId": wmo_id, "timeseries": [], "total": 0, "error": str(e)}
+
+
+@app.get("/profiles/all")
+async def get_profiles_all():
+    try:
+        results = col_profiles.get(include=["metadatas"])
+        metadatas = results.get("metadatas", [])
+
+        float_ids = set()
+        regions   = set()
+        temps, salinities, dates = [], [], []
+
+        for meta in metadatas:
+            if not meta:
+                continue
+            if meta.get("floatId"):
+                float_ids.add(meta["floatId"])
+            if meta.get("region"):
+                regions.add(meta["region"])
+            try:
+                if meta.get("temp"):
+                    temps.append(float(meta["temp"]))
+            except Exception:
+                pass
+            try:
+                if meta.get("salinity"):
+                    salinities.append(float(meta["salinity"]))
+            except Exception:
+                pass
+            if meta.get("date"):
+                dates.append(meta["date"])
+
+        return {
+            "total_profiles":  len(metadatas),
+            "unique_floats":   len(float_ids),
+            "regions":         list(regions),
+            "total_regions":   len(regions),
+            "avg_temp":        round(sum(temps) / len(temps), 2) if temps else 0,
+            "avg_salinity":    round(sum(salinities) / len(salinities), 2) if salinities else 0,
+            "date_range": {
+                "earliest": min(dates) if dates else "",
+                "latest":   max(dates) if dates else "",
+            },
+            "float_ids": list(float_ids),
+        }
+    except Exception as e:
+        return {"total_profiles": 0, "unique_floats": 0, "error": str(e)}
+
+
 @app.get("/seed")
 async def seed() -> dict:
     """
@@ -487,116 +630,3 @@ async def query(req: QueryRequest) -> dict:
         "results": top5,
         "total_candidates": len(results),
     }
-
-
-# ---------------------------------------------------------------------------
-# Float data endpoints — used by frontend pages
-# ---------------------------------------------------------------------------
-
-@app.get("/floats")
-async def get_floats() -> list:
-    """
-    Return all unique floats from argo_profiles with their latest observation.
-    Each entry: floatId, lat, lon, temp, salinity, depth, date, region, program
-    """
-    if col_profiles.count() == 0:
-        return []
-
-    results = col_profiles.get(include=["metadatas"])
-    if not results["metadatas"]:
-        return []
-
-    # Group metadata records by floatId
-    float_records: dict = {}
-    for meta in results["metadatas"]:
-        fid = meta.get("floatId", "")
-        if not fid:
-            continue
-        if fid not in float_records:
-            float_records[fid] = []
-        float_records[fid].append(meta)
-
-    floats = []
-    for fid, records in float_records.items():
-        # Pick the record with the latest date
-        latest = max(records, key=lambda r: r.get("date", ""))
-        floats.append({
-            "floatId":  fid,
-            "lat":      _safe_float(latest.get("lat", 0)),
-            "lon":      _safe_float(latest.get("lon", 0)),
-            "temp":     _safe_float(latest.get("temp", 0)),
-            "salinity": _safe_float(latest.get("salinity", 0)),
-            "depth":    _safe_float(latest.get("depth", 0)),
-            "date":     latest.get("date", ""),
-            "region":   latest.get("region", ""),
-            "program":  latest.get("program", ""),
-        })
-
-    return floats
-
-
-@app.get("/float/{wmo_id}/profile")
-async def get_float_profile_data(wmo_id: str) -> dict:
-    """
-    Return all depth-level records for a specific float, sorted by depth.
-    Each entry: depth, temp, salinity
-    If the float only has surface data, depths list will have 1 entry.
-    """
-    if col_profiles.count() == 0:
-        return {"floatId": wmo_id, "depths": []}
-
-    results = col_profiles.get(
-        where={"floatId": wmo_id},
-        include=["metadatas"],
-    )
-
-    if not results["metadatas"]:
-        return {"floatId": wmo_id, "depths": []}
-
-    depths = []
-    for meta in results["metadatas"]:
-        depths.append({
-            "depth":    _safe_float(meta.get("depth", 0)),
-            "temp":     _safe_float(meta.get("temp", 0)),
-            "salinity": _safe_float(meta.get("salinity", 0)),
-        })
-
-    depths.sort(key=lambda x: x["depth"])
-    return {"floatId": wmo_id, "depths": depths}
-
-
-@app.get("/float/{wmo_id}/timeseries")
-async def get_float_timeseries_data(wmo_id: str) -> dict:
-    """
-    Return all profile records for a specific float sorted by date.
-    Each entry: date, lat, lon, temp_surface, salinity_surface
-    """
-    if col_profiles.count() == 0:
-        return {"floatId": wmo_id, "series": []}
-
-    results = col_profiles.get(
-        where={"floatId": wmo_id},
-        include=["metadatas"],
-    )
-
-    if not results["metadatas"]:
-        return {"floatId": wmo_id, "series": []}
-
-    series = []
-    for meta in results["metadatas"]:
-        series.append({
-            "date":             meta.get("date", ""),
-            "lat":              _safe_float(meta.get("lat", 0)),
-            "lon":              _safe_float(meta.get("lon", 0)),
-            "temp_surface":     _safe_float(meta.get("temp", 0)),
-            "salinity_surface": _safe_float(meta.get("salinity", 0)),
-        })
-
-    series.sort(key=lambda x: x["date"])
-    return {"floatId": wmo_id, "series": series}
-
-
-@app.get("/profiles/all")
-async def get_profiles_all() -> list:
-    """Summary of all floats — same as /floats."""
-    return await get_floats()

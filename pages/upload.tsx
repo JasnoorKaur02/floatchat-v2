@@ -705,14 +705,14 @@ const UploadPage: NextPage = () => {
                     <div style={{
                       fontFamily:'var(--font-display)', fontWeight:300,
                       fontSize:13, letterSpacing:'0.20em', textTransform:'uppercase',
-                      color:'#334155', marginBottom:3,
+                      color:'var(--color-text-primary)', marginBottom:3,
                     }}>
                       PROFILES SUCCESSFULLY PARSED
                     </div>
                     <div style={{
                       fontFamily:'var(--font-display)', fontWeight:300,
                       fontSize:9, letterSpacing:'0.22em', textTransform:'uppercase',
-                      color:'#334155',
+                      color:'var(--color-text-primary)',
                     }}>
                       AND EMBEDDED INTO CHROMADB
                     </div>

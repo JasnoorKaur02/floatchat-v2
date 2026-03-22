@@ -46,7 +46,6 @@ const MapPage: NextPage = () => (
       <div
         className="page-panels"
         style={{
-          height:        '100%',
           display:       'flex',
           flexDirection: 'column',
           padding:       '20px 24px 24px',
@@ -82,7 +81,7 @@ const MapPage: NextPage = () => (
         </div>
 
         {/* ── Map area (fills remaining height) ── */}
-        <div style={{ flex: 1, minHeight: 0, position: 'relative' }}>
+        <div style={{ width: '100%', height: 'calc(100vh - 120px)', minHeight: '500px', position: 'relative' }}>
           <OceanMap />
         </div>
       </div>

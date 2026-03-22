@@ -105,10 +105,12 @@ interface DashboardLayoutProps {
 export default function DashboardLayout({ children, title = 'FloatChat' }: DashboardLayoutProps) {
   const router = useRouter();
   const [chatOpen, setChatOpen] = useState(false);
+  const [settingsOpen, setSettingsOpen] = useState(false);
 
   return (
     <div style={{ display: 'flex', height: '100vh', overflow: 'hidden', backgroundColor: 'var(--bg-app)' }}>
       {chatOpen && <ChatOverlay onClose={() => setChatOpen(false)} />}
+      {settingsOpen && <SettingsPanel onClose={() => setSettingsOpen(false)} />}
 
       {/* ============================================================
           LEFT SIDEBAR — fixed 240px, dark ocean background
@@ -329,9 +331,9 @@ export default function DashboardLayout({ children, title = 'FloatChat' }: Dashb
 
           {/* RIGHT — actions */}
           <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexShrink: 0 }}>
-            <UploadButton />
+            <UploadButton onClick={() => router.push('/upload')} />
             <ChatButton onClick={() => setChatOpen(true)} />
-            <SettingsButton />
+            <SettingsButton onClick={() => setSettingsOpen(true)} />
           </div>
         </header>
 
@@ -566,10 +568,11 @@ function ChipDivider() {
   );
 }
 
-function UploadButton() {
+function UploadButton({ onClick }: { onClick: () => void }) {
   const [hov, setHov] = useState(false);
   return (
     <button
+      onClick={onClick}
       onMouseEnter={() => setHov(true)}
       onMouseLeave={() => setHov(false)}
       style={{
@@ -630,10 +633,11 @@ function ChatButton({ onClick }: { onClick: () => void }) {
   );
 }
 
-function SettingsButton() {
+function SettingsButton({ onClick }: { onClick: () => void }) {
   const [hov, setHov] = useState(false);
   return (
     <button
+      onClick={onClick}
       onMouseEnter={() => setHov(true)}
       onMouseLeave={() => setHov(false)}
       style={{
@@ -652,5 +656,209 @@ function SettingsButton() {
         <path d="M19.4 15a1.65 1.65 0 00.33 1.82l.06.06a2 2 0 010 2.83 2 2 0 01-2.83 0l-.06-.06a1.65 1.65 0 00-1.82-.33 1.65 1.65 0 00-1 1.51V21a2 2 0 01-4 0v-.09A1.65 1.65 0 009 19.4a1.65 1.65 0 00-1.82.33l-.06.06a2 2 0 01-2.83-2.83l.06-.06A1.65 1.65 0 004.68 15a1.65 1.65 0 00-1.51-1H3a2 2 0 010-4h.09A1.65 1.65 0 004.6 9a1.65 1.65 0 00-.33-1.82l-.06-.06a2 2 0 012.83-2.83l.06.06A1.65 1.65 0 009 4.68a1.65 1.65 0 001-1.51V3a2 2 0 014 0v.09a1.65 1.65 0 001 1.51 1.65 1.65 0 001.82-.33l.06-.06a2 2 0 012.83 2.83l-.06.06A1.65 1.65 0 0019.4 9a1.65 1.65 0 001.51 1H21a2 2 0 010 4h-.09a1.65 1.65 0 00-1.51 1z" />
       </svg>
     </button>
+  );
+}
+
+/* ================================================================
+   SETTINGS PANEL
+   ================================================================ */
+function SettingsPanel({ onClose }: { onClose: () => void }) {
+  const [showTraj, setShowTraj] = useState(true);
+  const [autoRefresh, setAutoRefresh] = useState(true);
+  const backendUrl = process.env.NEXT_PUBLIC_BACKEND_URL ?? 'http://localhost:8000';
+  const maskedUrl = backendUrl.replace(/^(https?:\/\/[^/]{0,4}).*/, '$1••••');
+
+  return (
+    <>
+      {/* Backdrop */}
+      <div
+        onClick={onClose}
+        style={{
+          position: 'fixed', inset: 0,
+          background: 'rgba(0,0,0,0.18)',
+          zIndex: 499,
+        }}
+      />
+
+      {/* Panel */}
+      <div style={{
+        position: 'fixed', top: 0, right: 0,
+        width: 320, height: '100vh',
+        background: '#FFFFFF',
+        borderLeft: '1px solid #CBD5E1',
+        zIndex: 500,
+        display: 'flex', flexDirection: 'column',
+        fontFamily: 'var(--font-body)',
+      }}>
+
+        {/* Header */}
+        <div style={{
+          display: 'flex', alignItems: 'center', justifyContent: 'space-between',
+          padding: '0 20px', height: 56, flexShrink: 0,
+          borderBottom: '1px solid #E2E8F0',
+        }}>
+          <span style={{
+            fontFamily: 'var(--font-display)', fontSize: 11,
+            letterSpacing: '0.22em', color: 'var(--text-primary)',
+          }}>
+            SETTINGS
+          </span>
+          <button
+            onClick={onClose}
+            style={{
+              background: 'none', border: 'none', cursor: 'pointer',
+              color: 'var(--text-muted)', lineHeight: 0, padding: 4,
+              borderRadius: 4,
+            }}
+          >
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.5} style={{ width: 16, height: 16 }}>
+              <line x1="18" y1="6" x2="6" y2="18" />
+              <line x1="6" y1="6" x2="18" y2="18" />
+            </svg>
+          </button>
+        </div>
+
+        {/* Scrollable body */}
+        <div style={{ flex: 1, overflowY: 'auto', padding: '24px 20px', display: 'flex', flexDirection: 'column', gap: 28 }}>
+
+          {/* Section 1 — DATA SOURCE */}
+          <div>
+            <div style={{
+              fontFamily: 'var(--font-mono)', fontSize: 9, letterSpacing: '0.18em',
+              color: 'var(--text-dim)', textTransform: 'uppercase', marginBottom: 12,
+            }}>
+              Data Source
+            </div>
+            <div style={{
+              border: '1px solid #E2E8F0', borderRadius: 6, padding: '12px 14px',
+              display: 'flex', flexDirection: 'column', gap: 6,
+            }}>
+              <div style={{ fontSize: 11, color: 'var(--text-muted)', letterSpacing: '0.04em' }}>Backend URL</div>
+              <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                <span style={{
+                  fontFamily: 'var(--font-mono)', fontSize: 11,
+                  color: 'var(--text-primary)', flex: 1,
+                }}>
+                  {maskedUrl}
+                </span>
+                <span style={{
+                  width: 7, height: 7, borderRadius: '50%', flexShrink: 0,
+                  background: backendUrl ? '#22C55E' : '#EF4444',
+                  boxShadow: backendUrl ? '0 0 0 2px rgba(34,197,94,0.20)' : '0 0 0 2px rgba(239,68,68,0.20)',
+                }} />
+              </div>
+            </div>
+          </div>
+
+          {/* Section 2 — DISPLAY */}
+          <div>
+            <div style={{
+              fontFamily: 'var(--font-mono)', fontSize: 9, letterSpacing: '0.18em',
+              color: 'var(--text-dim)', textTransform: 'uppercase', marginBottom: 12,
+            }}>
+              Display
+            </div>
+            <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
+              {[
+                { label: 'Show float trajectories on map', value: showTraj,    set: setShowTraj },
+                { label: 'Auto-refresh dashboard',         value: autoRefresh, set: setAutoRefresh },
+              ].map(({ label, value, set }) => (
+                <div key={label} style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12 }}>
+                  <span style={{ fontSize: 12, color: 'var(--text-primary)', lineHeight: 1.4 }}>{label}</span>
+                  <button
+                    onClick={() => set(!value)}
+                    style={{
+                      width: 36, height: 20, borderRadius: 10, flexShrink: 0,
+                      background: value ? 'var(--accent-ocean)' : '#CBD5E1',
+                      border: 'none', cursor: 'pointer', position: 'relative',
+                      transition: 'background 0.18s ease',
+                    }}
+                  >
+                    <span style={{
+                      position: 'absolute', top: 3,
+                      left: value ? 19 : 3,
+                      width: 14, height: 14, borderRadius: '50%',
+                      background: '#FFFFFF',
+                      transition: 'left 0.18s ease',
+                      display: 'block',
+                    }} />
+                  </button>
+                </div>
+              ))}
+            </div>
+          </div>
+
+          {/* Section 3 — ABOUT */}
+          <div>
+            <div style={{
+              fontFamily: 'var(--font-mono)', fontSize: 9, letterSpacing: '0.18em',
+              color: 'var(--text-dim)', textTransform: 'uppercase', marginBottom: 12,
+            }}>
+              About
+            </div>
+            <div style={{
+              border: '1px solid #E2E8F0', borderRadius: 6, padding: '14px',
+              display: 'flex', flexDirection: 'column', gap: 8,
+            }}>
+              <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                <span style={{
+                  fontFamily: 'var(--font-display)', fontSize: 11,
+                  letterSpacing: '0.16em', color: 'var(--text-primary)',
+                }}>
+                  FloatChat
+                </span>
+                <span style={{
+                  fontFamily: 'var(--font-mono)', fontSize: 8, letterSpacing: '0.10em',
+                  color: 'var(--text-dim)', border: '1px solid #E2E8F0',
+                  borderRadius: 3, padding: '1px 5px',
+                }}>
+                  v2.0
+                </span>
+              </div>
+              <div style={{ fontSize: 11, color: 'var(--text-muted)', lineHeight: 1.5 }}>
+                Built with Next.js, ChromaDB, Groq LLaMA 3.3
+              </div>
+              <a
+                href="https://github.com/JasnoorKaur02/floatchat-v2"
+                target="_blank"
+                rel="noopener noreferrer"
+                style={{
+                  fontFamily: 'var(--font-mono)', fontSize: 10,
+                  color: 'var(--accent-ocean)', letterSpacing: '0.06em',
+                  textDecoration: 'none',
+                }}
+              >
+                GitHub →
+              </a>
+            </div>
+          </div>
+        </div>
+
+        {/* Footer close button */}
+        <div style={{ padding: '16px 20px', borderTop: '1px solid #E2E8F0', flexShrink: 0 }}>
+          <button
+            onClick={onClose}
+            style={{
+              width: '100%', padding: '9px 0',
+              fontFamily: 'var(--font-display)', fontSize: 9,
+              letterSpacing: '0.16em', textTransform: 'uppercase',
+              color: 'var(--text-muted)', background: 'transparent',
+              border: '1px solid #E2E8F0', borderRadius: 4, cursor: 'pointer',
+              transition: 'all 0.15s ease',
+            }}
+            onMouseEnter={e => {
+              e.currentTarget.style.borderColor = 'var(--accent-ocean)';
+              e.currentTarget.style.color = 'var(--accent-ocean)';
+            }}
+            onMouseLeave={e => {
+              e.currentTarget.style.borderColor = '#E2E8F0';
+              e.currentTarget.style.color = 'var(--text-muted)';
+            }}
+          >
+            CLOSE SETTINGS
+          </button>
+        </div>
+      </div>
+    </>
   );
 }

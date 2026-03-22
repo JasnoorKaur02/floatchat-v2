@@ -449,7 +449,7 @@ const UploadPage: NextPage = () => {
     <DashboardLayout>
       <Head><title>FloatChat — Upload Data</title></Head>
 
-      <div style={{ display:'flex', flexDirection:'column', gap:24, height:'auto', overflow:'visible', padding:'24px 28px' }}>
+      <div style={{ display:'flex', flexDirection:'column', gap:24, height:'auto', overflowY:'auto', padding:'24px 28px' }}>
 
         {/* ── PAGE TITLE ── */}
         <div style={{ display:'flex', alignItems:'baseline', gap:12 }}>

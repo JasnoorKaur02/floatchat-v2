@@ -340,12 +340,12 @@ export default function DashboardLayout({ children, title = 'FloatChat' }: Dashb
           className="animate-load-main main-content-area"
           style={{
             flex:            1,
-            overflow:        'hidden',
+            overflowY:       'auto',
             position:        'relative',
             backgroundColor: 'var(--bg-app)',
           }}
         >
-          <div style={{ position: 'relative', zIndex: 1, height: '100%' }}>{children}</div>
+          <div style={{ position: 'relative', zIndex: 1, minHeight: '100%' }}>{children}</div>
         </main>
       </div>
     </div>

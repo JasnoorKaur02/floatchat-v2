@@ -1,4 +1,3 @@
-import 'leaflet/dist/leaflet.css';
 import L from 'leaflet';
 import { MapContainer, TileLayer, Marker, useMap, useMapEvents } from 'react-leaflet';
 import React, { useState, useRef, useEffect } from 'react';
@@ -545,14 +544,15 @@ export default function OceanMap() {
   const markerJustClicked           = useRef(false);
 
   useEffect(() => {
-    fetch('/api/floats')
-      .then(r => r.json())
-      .then(data => {
-        if (!Array.isArray(data)) return;
-        setFloats(data.map((f: {
+    async function loadFloats() {
+      try {
+        const res  = await fetch('/api/floats');
+        const raw  = await res.json();
+        const data: {
           floatId: string; lat: number; lon: number; temp: number;
           salinity: number; depth: number; date: string; region: string;
-        }) => ({
+        }[] = Array.isArray(raw) ? raw : (raw.floats || []);
+        setFloats(data.map(f => ({
           id:          f.floatId,
           name:        f.region || f.floatId,
           lat:         f.lat,
@@ -564,8 +564,11 @@ export default function OceanMap() {
           lastSeen:    f.date ? f.date + 'T12:00:00Z' : new Date().toISOString(),
           region:      f.region || '',
         })));
-      })
-      .catch(() => {});
+      } catch (err) {
+        console.error('Failed to load floats:', err);
+      }
+    }
+    loadFloats();
   }, []);
 
   return (
@@ -581,7 +584,7 @@ export default function OceanMap() {
     >
       <MapContainer
         center={[12.0, 72.0]}
-        zoom={5}
+        zoom={4}
         style={{ width: '100%', height: '100%' }}
         zoomControl={false}
         attributionControl
@@ -591,7 +594,7 @@ export default function OceanMap() {
 
         {/* ── Dark tile layer ── */}
         <TileLayer
-          url="https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png"
+          url="https://{s}.basemaps.cartocdn.com/dark_matter_all/{z}/{x}/{y}{r}.png"
           attribution='&copy; <a href="https://www.openstreetmap.org/copyright" target="_blank">OpenStreetMap</a> contributors &copy; <a href="https://carto.com/attributions" target="_blank">CARTO</a>'
           subdomains="abcd"
           maxZoom={19}

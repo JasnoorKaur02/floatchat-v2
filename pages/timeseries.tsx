@@ -286,7 +286,7 @@ const TimeSeriesPage: NextPage = () => {
       <DashboardLayout title="Time Series">
         <div
           className="page-panels"
-          style={{ height: '100%', display: 'flex', flexDirection: 'column', padding: '20px 24px 24px', gap: 14 }}
+          style={{ display: 'flex', flexDirection: 'column', padding: '20px 24px 24px', gap: 14 }}
         >
           {/* ── Title row + float selector ── */}
           <div style={{ display: 'flex', alignItems: 'flex-start', justifyContent: 'space-between', flexShrink: 0, gap: 16 }}>
@@ -314,7 +314,7 @@ const TimeSeriesPage: NextPage = () => {
           </div>
 
           {/* ── Chart panel ── */}
-          <div className="panel" style={{ flex: 1, minHeight: 0, borderRadius: 10, display: 'flex', flexDirection: 'column', overflow: 'hidden' }}>
+          <div className="panel" style={{ borderRadius: 10, display: 'flex', flexDirection: 'column', overflow: 'hidden' }}>
             <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', padding: '14px 20px 10px', borderBottom: '1px solid var(--bg-surface)', flexShrink: 0 }}>
               <div>
                 <span style={{ fontFamily: 'var(--font-mono)', fontSize: 8, letterSpacing: '0.18em', color: 'var(--text-muted)', textTransform: 'uppercase' }}>
@@ -329,7 +329,7 @@ const TimeSeriesPage: NextPage = () => {
               <ChartLegend />
             </div>
 
-            <div className="chart-scroll-wrap" style={{ flex: 1, minHeight: 0, padding: '12px 16px 4px 0' }}>
+            <div className="chart-scroll-wrap" style={{ width: '100%', height: '400px', minHeight: '400px', padding: '12px 16px 4px 0' }}>
               {loadingData || loadingFloats ? (
                 <div style={{ height: '100%', display: 'flex', alignItems: 'center', justifyContent: 'center', fontFamily: 'var(--font-mono)', fontSize: 11, color: 'var(--text-dim)' }}>
                   Loading time series…
@@ -339,7 +339,7 @@ const TimeSeriesPage: NextPage = () => {
                   No time series data available for this float
                 </div>
               ) : (
-                <ResponsiveContainer width="100%" height="100%">
+                <ResponsiveContainer width="100%" height={400}>
                   <ComposedChart data={data} margin={{ top: 8, right: 72, bottom: 8, left: 16 }}>
                     <defs>
                       <linearGradient id="tsAreaGrad" x1="0" y1="0" x2="0" y2="1">

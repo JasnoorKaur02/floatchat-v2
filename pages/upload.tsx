@@ -449,7 +449,7 @@ const UploadPage: NextPage = () => {
     <DashboardLayout>
       <Head><title>FloatChat — Upload Data</title></Head>
 
-      <div style={{ display:'flex', flexDirection:'column', gap:24, height:'100%', overflowY:'auto', padding:'24px 28px' }}>
+      <div style={{ display:'flex', flexDirection:'column', gap:24, height:'auto', overflow:'visible', padding:'24px 28px' }}>
 
         {/* ── PAGE TITLE ── */}
         <div style={{ display:'flex', alignItems:'baseline', gap:12 }}>
@@ -682,7 +682,7 @@ const UploadPage: NextPage = () => {
             {phase === 'success' && (
               <div
                 className="panel corner-bracket animate-slide-in-up"
-                style={{ borderRadius:8, padding:'28px 32px', position:'relative', overflow:'hidden' }}
+                style={{ borderRadius:8, padding:'28px 32px', position:'relative', overflow:'visible', minHeight:'120px' }}
               >
                 {/* radial glow bleed */}
                 <div style={{
